@@ -1,0 +1,8 @@
+{
+  "name": "ed25519",
+  "description": "Points at the ed25519 sources bundled inside the MeshCore lib dep (MeshCore's library.json doesn't export them). Same approach as zbruceli/meshcore_cardputer (MIT).",
+  "build": {
+    "srcDir": "../../.pio/libdeps/cardmesh/MeshCore/lib/ed25519",
+    "includeDir": "../../.pio/libdeps/cardmesh/MeshCore/lib/ed25519"
+  }
+}
