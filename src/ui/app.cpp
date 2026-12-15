@@ -132,6 +132,25 @@ void App::setSelfInfo(const proto::SelfInfo* info) {
 // ---------------------------------------------------------------------------
 
 void App::handleKey(const input::KeyEvent& key) {
+  last_key_ms_ = now_ms_;
+  if (fox_idle_) {  // any key just wakes the screen
+    fox_idle_ = false;
+    dirty_ = true;
+    return;
+  }
+  if (in_fox_ && mode_ == Mode::Normal) {
+    handleFoxKey(key);
+    dirty_ = true;
+    return;
+  }
+  if (key.ch == '0' && pet_ && mode_ == Mode::Normal && !in_chat_ && !in_console_ && !in_radar_ &&
+      !cp_open_ && !hd_open_ && !rpt_open_ && !help_) {
+    in_fox_ = true;
+    fox_stats_ = false;
+    pending_sound_ = Sound::Select;
+    dirty_ = true;
+    return;
+  }
   if (key.tab && in_chat_ && mode_ == Mode::Normal && mentionSuggestion()) {
     completeMention();
     dirty_ = true;
@@ -654,7 +673,7 @@ void App::buildContactPage() {
   // Details.
   char hex[65];
   for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", c.pub_key[i]);
-  char t[kTitleMax + 8];
+  char t[kTitleMax + 16];
   snprintf(t, sizeof(t), "%s %.24s", strings::cp_key, hex);
   add(t, hex + 24, false, RowIcon::None, 0);
   if (geo::known(c.lat, c.lon)) {
@@ -1355,6 +1374,10 @@ void App::buildSetup() {
       copyTrunc(rows[n++].title, sizeof(rows[0].title), buf);
     }
   }
+  if (pet_) {
+    snprintf(buf, sizeof(buf), "%s %s", strings::label_fox_food, pet_->food_enabled ? strings::on_text : strings::off_text);
+    copyTrunc(rows[n++].title, sizeof(rows[0].title), buf);
+  }
   copyTrunc(rows[n++].title, sizeof(rows[0].title), strings::row_rerun_setup);
   for (size_t i = 0; i < n; i++) {
     rows[i].unread = 0;
@@ -1501,6 +1524,10 @@ void App::setStatus(const char* s) {
 
 void App::tick(uint32_t now_ms) {
   now_ms_ = now_ms;
+  if (pet_ && !fox_idle_ && mode_ == Mode::Normal && now_ms - last_key_ms_ >= kIdleMs) {
+    fox_idle_ = true;  // screensaver: the fox until a key is pressed
+    dirty_ = true;
+  }
   if (!status_[0] || waiting_ || transmit_confirm_) return;
   if (now_ms - status_ms_ >= kStatusMs) {
     status_ = "";
@@ -1939,6 +1966,12 @@ void App::confirmYes() {
 void App::setupOpen(size_t row) {
   if (row < row_count && strcmp(rows[row].title, strings::row_rerun_setup) == 0) {
     startWizard();
+    return;
+  }
+  if (pet_ && row < row_count && strncmp(rows[row].title, strings::label_fox_food, strlen(strings::label_fox_food)) == 0) {
+    pet_->food_enabled = !pet_->food_enabled;
+    if (pet_changed_) pet_changed_();
+    rebuild();
     return;
   }
   if (row < row_count && strncmp(rows[row].title, strings::label_manual_add, strlen(strings::label_manual_add)) == 0) {
@@ -2453,6 +2486,7 @@ const char* App::helpText() const {
     case Mode::ColorEdit: return strings::help_color_edit;
     default: break;
   }
+  if (in_fox_) return strings::help_fox;
   if (in_radar_) return strings::help_radar;
   if (in_console_) return strings::help_console;
   if (in_chat_) return typing_ ? strings::help_chat_typing : strings::help_chat_view;
@@ -2464,6 +2498,77 @@ const char* App::helpText() const {
     case 4: return strings::help_setup;
     default: return strings::none;
   }
+}
+
+// ---------------------------------------------------------------------------
+// MeshFox companion
+// ---------------------------------------------------------------------------
+
+uint32_t App::petNow() const {
+  return (time_hooks_ && time_hooks_->now_utc) ? time_hooks_->now_utc() : 0;
+}
+
+int App::localHour() const {
+  const uint32_t now = petNow();
+  if (now == 0) return 12;  // clock unknown: daytime
+  const int32_t off = time_ ? tz::localOffsetSec(*time_, now) : 0;
+  return (int)(((int64_t)now + off) / 3600 % 24);
+}
+
+pet::Mood App::foxMood() const {
+  if (!pet_) return pet::Mood::Content;
+  return pet_->mood(petNow(), localHour());
+}
+
+void App::handleFoxKey(const input::KeyEvent& key) {
+  const input::Action a = input::mapKey(key, false);
+  if (help_) {  // any key closes the help box
+    help_ = false;
+    return;
+  }
+  if (a == input::Action::Help) {
+    help_ = true;
+    return;
+  }
+  if (a == input::Action::Back) {
+    if (fox_stats_) fox_stats_ = false;
+    else in_fox_ = false;
+    return;
+  }
+  if (a == input::Action::JumpTab) {
+    in_fox_ = false;
+    tab_ = key.ch - '1';
+    highlight_ = 0;
+    rebuild();
+    return;
+  }
+  if (!pet_) return;
+  if (a == input::Action::Open) {
+    pet_->event(pet::Event::Pat, petNow());
+    fox_action_ = FoxAction::Pat;
+    fox_action_ms_ = now_ms_;
+    setStatus(strings::fox_patted);
+    pending_sound_ = Sound::Select;
+    if (pet_changed_) pet_changed_();
+    return;
+  }
+  if (key.ch == 'f' || key.ch == 'F') {
+    if (!pet_->food_enabled) {
+      setStatus(strings::fox_food_off);
+      return;
+    }
+    if (!pet_->event(pet::Event::Feed, petNow())) {
+      setStatus(strings::fox_full);
+      return;
+    }
+    fox_action_ = FoxAction::Eat;
+    fox_action_ms_ = now_ms_;
+    setStatus(strings::fox_fed);
+    pending_sound_ = Sound::Select;
+    if (pet_changed_) pet_changed_();
+    return;
+  }
+  if (key.ch == 'i' || key.ch == 'I' || key.tab) fox_stats_ = !fox_stats_;
 }
 
 static char lowerAscii(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c; }
@@ -2520,6 +2625,8 @@ void App::completeMention() {
 }
 
 const char* App::hint() const {
+  if (fox_idle_) return strings::hint_fox_idle;
+  if (in_fox_ && mode_ == Mode::Normal) return (pet_ && pet_->food_enabled) ? strings::hint_fox : strings::hint_fox_nofood;
   if (mode_ == Mode::Normal && in_chat_ && mentionSuggestion()) {
     snprintf(hint_buf_, sizeof(hint_buf_), strings::hint_mention_fmt, suggest_);
     return hint_buf_;

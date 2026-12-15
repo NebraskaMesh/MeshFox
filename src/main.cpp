@@ -25,6 +25,7 @@
 #include <core/contact_link.h>
 #include <core/utf8.h>
 #include <core/batt_filter.h>
+#include <pet/pet.h>
 #include <proto/client.h>
 #include <ui/app.h>
 #include <ui/render.h>
@@ -294,13 +295,90 @@ static cm::proto::CompanionClient client(lb_link, g_store, nowMs);
 
 // Routes an App send to the client: channel text by index, direct text by
 // pubkey prefix.
-static bool sendFn(const cm::model::ConvId& conv, const char* text) {
-  uint32_t t = rtc_clock.getCurrentTime();
-  if (conv.kind == cm::model::ConvChannel) return client.sendChannelText(conv.idx, text, t);
-  return client.sendDirectText(conv.prefix, text, t);
-}
+static bool sendFn(const cm::model::ConvId& conv, const char* text);
 
 static cm::ui::App app(g_store, sendFn);
+
+// --- MeshFox companion (NVS "cardmesh"/"pet" + "pet_food") -------------------------
+// Saved 5 s after the last change, so a run of pats is one flash write.
+static cm::pet::Pet g_pet;
+static uint32_t g_pet_change_ms = 0;
+static bool g_pet_save_due = false;
+
+static void loadPet() {
+  Preferences p;
+  if (!p.begin("cardmesh", true)) return;
+  uint8_t buf[cm::pet::Pet::kBlobSize];
+  if (p.getBytesLength("pet") == sizeof(buf) && p.getBytes("pet", buf, sizeof(buf)) == sizeof(buf))
+    g_pet.deserialize(buf, sizeof(buf));
+  g_pet.food_enabled = p.getUChar("pet_food", 1) != 0;
+  p.end();
+}
+
+static void petChanged() {
+  g_pet_save_due = true;
+  g_pet_change_ms = millis();
+}
+
+static void savePetIfDue() {
+  if (g_pet.dirty) petChanged();
+  g_pet.dirty = false;
+  if (!g_pet_save_due || millis() - g_pet_change_ms < 5000) return;
+  uint8_t buf[cm::pet::Pet::kBlobSize];
+  const size_t n = g_pet.serialize(buf, sizeof(buf));
+  Preferences p;
+  if (n && p.begin("cardmesh", false)) {
+    p.putBytes("pet", buf, n);
+    p.putUChar("pet_food", g_pet.food_enabled ? 1 : 0);
+    p.end();
+  }
+  g_pet_save_due = false;
+}
+
+static uint32_t petClock() {
+  const uint32_t n = client.nowUnix();
+  return n > 1704067200u ? n : 0;  // 0 until the clock is set
+}
+
+// Mesh activity feeds the fox: new messages, new contacts, repeater logins.
+// (Sends and adverts are counted where they start.)
+static void petWatchMesh() {
+  const uint32_t now = petClock();
+  static uint32_t seen_incoming = 0;
+  uint32_t fresh = g_store.incoming_counter - seen_incoming;
+  seen_incoming = g_store.incoming_counter;
+  if (fresh > 20) fresh = 20;
+  while (fresh--) g_pet.event(cm::pet::Event::MsgReceived, now);
+  static bool have_base = false;
+  static size_t contacts = 0;
+  if (client.isReady()) {
+    const size_t n = g_store.contactCount();
+    if (!have_base) {  // the list loaded at start-up is not "new"
+      have_base = true;
+      contacts = n;
+    }
+    for (size_t i = contacts; i < n; i++) g_pet.event(cm::pet::Event::ContactAdded, now);
+    contacts = n;
+  }
+  static uint8_t last_session = 0;
+  const uint8_t st = (uint8_t)g_store.session.state;
+  if (st != last_session && g_store.session.state == cm::model::Session::LoggedIn)
+    g_pet.event(cm::pet::Event::RepeaterLogin, now);
+  last_session = st;
+  static uint32_t next_tick = 0;
+  if ((int32_t)(millis() - next_tick) >= 0) {
+    next_tick = millis() + 60000;
+    g_pet.tick(now);
+  }
+}
+
+static bool sendFn(const cm::model::ConvId& conv, const char* text) {
+  uint32_t t = rtc_clock.getCurrentTime();
+  const bool ok = conv.kind == cm::model::ConvChannel ? client.sendChannelText(conv.idx, text, t)
+                                                      : client.sendDirectText(conv.prefix, text, t);
+  if (ok) g_pet.event(cm::pet::Event::MsgSent, petClock());
+  return ok;
+}
 
 // --- ChannelActions wiring: the ui::App overlays call these ----------------------
 static void rng_fill(uint8_t* d, size_t n) { esp_fill_random(d, n); }
@@ -340,7 +418,11 @@ static bool set_name(const char* n) { return client.setNodeName(n); }
 static bool set_radio(uint32_t f, uint32_t b, uint8_t sf, uint8_t cr) { return client.setRadio(f, b, sf, cr); }
 static bool set_tx_power(int8_t dbm) { return client.setTxPower(dbm); }
 static bool set_path_hash(uint8_t mode) { return client.setPathHashMode(mode); }
-static bool send_advert(bool flood) { return client.sendAdvert(flood); }
+static bool send_advert(bool flood) {
+  const bool ok = client.sendAdvert(flood);
+  if (ok) g_pet.event(cm::pet::Event::AdvertSent, petClock());
+  return ok;
+}
 static const cm::proto::DeviceInfo* device_info() { return client.deviceInfo(); }
 
 static const cm::ui::ChannelActions g_channel_actions = {
@@ -494,6 +576,8 @@ void setup() {
   app.setTime(&g_time, &g_time_hooks);
   loadSetupDone();
   loadTransmit();
+  loadPet();
+  app.setPet(&g_pet, petChanged);
   app.setTransmitOn(g_tx_saved);
   loadFavs();
   app.setWizardDone(saveSetupDone);
@@ -674,6 +758,8 @@ void loop() {
   }
 
   checkPendingPassword();
+  if (mesh_running) petWatchMesh();
+  savePetIfDue();
   app.tick(millis());
   poll_keys();
 
@@ -719,7 +805,7 @@ void loop() {
   bool need = app.dirty();
   if ((int32_t)(now - next_blink) >= 0) {
     need = true;
-    next_blink = now + 500;
+    next_blink = now + (app.animating() ? 250 : 500);  // the fox moves at 4 frames/s
   }
   if (need && (int32_t)(now - last_draw) >= 50) {
     last_draw = now;
@@ -733,8 +819,9 @@ void loop() {
     s.now_unix = nu > 1704067200u ? nu : 0;  // 0 = clock not set yet (no times shown)
     s.utc_offset_s = cm::tz::localOffsetSec(g_time, s.now_unix);
     s.hour24 = g_time.hour24;
+    s.now_ms = now;
     cm::ui::renderApp(canvas, app, s, g_display);
     canvas.pushSprite(0, 0);
     app.clearDirty();
   }
-}
+}

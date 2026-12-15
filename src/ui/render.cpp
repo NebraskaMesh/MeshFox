@@ -1328,6 +1328,205 @@ void drawWizard(M5Canvas& c, const App& app, const Theme& t) {
 
 }  // namespace
 
+
+// ---------------------------------------------------------------------------
+// MeshFox companion. Stand-in art drawn from shapes until the sprite set is
+// ready; poses follow the mood and the pat / eat animations.
+// ---------------------------------------------------------------------------
+
+constexpr uint16_t kFoxOrange = 0xE3C5;  // ~ (230,120,40)
+constexpr uint16_t kFoxDark = 0x9200;    // inner ear / shade
+constexpr uint16_t kFoxCream = 0xFF9A;
+constexpr uint16_t kFoxInk = 0x18E3;
+
+enum class FoxPose : uint8_t { Idle, Happy, Bored, Sad, Hungry, Sleep, Excited, Eat };
+
+FoxPose foxPose(const App& app) {
+  switch (app.foxAction()) {
+    case App::FoxAction::Pat: return FoxPose::Happy;
+    case App::FoxAction::Eat: return FoxPose::Eat;
+    default: break;
+  }
+  switch (app.foxMood()) {
+    case pet::Mood::Happy: return FoxPose::Idle;
+    case pet::Mood::Content: return FoxPose::Idle;
+    case pet::Mood::Bored: return FoxPose::Bored;
+    case pet::Mood::Sad: return FoxPose::Sad;
+    case pet::Mood::Hungry: return FoxPose::Hungry;
+    case pet::Mood::Sleepy: return FoxPose::Sleep;
+    case pet::Mood::Excited: return FoxPose::Excited;
+  }
+  return FoxPose::Idle;
+}
+
+// The fox centred at (cx, cy), about 70 px tall at k = 1. frame counts up ~4x a second.
+void drawFox(M5Canvas& c, int cx, int cy, float k, FoxPose pose, uint32_t frame) {
+  auto X = [&](float v) { return cx + (int)(v * k); };
+  auto Y = [&](float v) { return cy + (int)(v * k); };
+  auto R = [&](float v) { return (int)(v * k + 0.5f); };
+  const bool sleep = pose == FoxPose::Sleep;
+  // Motion: a slow breath for idle poses, a hop for happy / excited.
+  int dy = 0;
+  if (pose == FoxPose::Happy || pose == FoxPose::Excited) dy = (frame & 1) ? -R(4) : 0;
+  else if (!sleep) dy = ((frame / 2) & 1) ? R(1) : 0;
+  cy += dy;
+  if (sleep) cy += R(8);
+  // Tail: a chain of discs curving up on the right, cream tip; it sways.
+  const float sway = sleep ? 0.0f : (((frame / 2) & 1) ? 2.0f : -1.0f);
+  const float tx[6] = {12, 19, 25, 28, 28 + sway * 0.5f, 26 + sway};
+  const float ty[6] = {20, 18, 13, 6, -1, -7};
+  const float tr[6] = {6, 7, 7, 7, 6, 5};
+  for (int i = 0; i < 6; i++) c.fillCircle(X(tx[i]), Y(ty[i]), R(tr[i]), i >= 5 ? kFoxCream : kFoxOrange);
+  // Body and chest.
+  c.fillEllipse(X(0), Y(16), R(15), sleep ? R(10) : R(14), kFoxOrange);
+  c.fillEllipse(X(0), Y(19), R(8), sleep ? R(6) : R(9), kFoxCream);
+  // Paws.
+  c.fillEllipse(X(-8), Y(29), R(5), R(3), kFoxDark);
+  c.fillEllipse(X(8), Y(29), R(5), R(3), kFoxDark);
+  // Ears (droop when sad / hungry / sleeping).
+  const bool droop = pose == FoxPose::Sad || pose == FoxPose::Hungry || sleep;
+  if (droop) {
+    c.fillTriangle(X(-14), Y(-13), X(-4), Y(-20), X(-24), Y(-24), kFoxOrange);
+    c.fillTriangle(X(14), Y(-13), X(4), Y(-20), X(24), Y(-24), kFoxOrange);
+    c.fillTriangle(X(-13), Y(-15), X(-7), Y(-19), X(-19), Y(-22), kFoxDark);
+    c.fillTriangle(X(13), Y(-15), X(7), Y(-19), X(19), Y(-22), kFoxDark);
+  } else {
+    const float up = pose == FoxPose::Excited ? 4 : 0;
+    c.fillTriangle(X(-14), Y(-12), X(-4), Y(-20), X(-15), Y(-34 - up), kFoxOrange);
+    c.fillTriangle(X(14), Y(-12), X(4), Y(-20), X(15), Y(-34 - up), kFoxOrange);
+    c.fillTriangle(X(-12), Y(-15), X(-7), Y(-19), X(-13), Y(-29 - up), kFoxDark);
+    c.fillTriangle(X(12), Y(-15), X(7), Y(-19), X(13), Y(-29 - up), kFoxDark);
+  }
+  // Head and cheeks.
+  c.fillCircle(X(0), Y(-8), R(15), kFoxOrange);
+  c.fillEllipse(X(0), Y(-2), R(11), R(7), kFoxCream);
+  // Eyes.
+  const bool blink = pose == FoxPose::Idle && frame % 12 == 0;
+  const int ey = Y(-9), exl = X(-6), exr = X(6);
+  if (sleep || blink) {
+    c.drawFastHLine(exl - R(3), ey, R(6), kFoxInk);
+    c.drawFastHLine(exr - R(3), ey, R(6), kFoxInk);
+  } else if (pose == FoxPose::Happy || pose == FoxPose::Eat) {  // ^ ^
+    for (int s = -1; s <= 1; s += 2) {
+      const int ex = s < 0 ? exl : exr;
+      c.drawLine(ex - R(3), ey + R(1), ex, ey - R(2), kFoxInk);
+      c.drawLine(ex, ey - R(2), ex + R(3), ey + R(1), kFoxInk);
+    }
+  } else {
+    c.fillCircle(exl, ey, R(2.5f), kFoxInk);
+    c.fillCircle(exr, ey, R(2.5f), kFoxInk);
+    if (pose == FoxPose::Bored) {  // heavy lids
+      c.fillRect(exl - R(3), ey - R(3), R(7), R(3), kFoxOrange);
+      c.fillRect(exr - R(3), ey - R(3), R(7), R(3), kFoxOrange);
+    }
+    if (pose == FoxPose::Sad && (frame / 2) % 3 != 0) c.fillCircle(exr + R(1), ey + R(5), R(1.5f), 0x5D1F);  // tear
+  }
+  // Nose and mouth.
+  c.fillCircle(X(0), Y(-3), R(2), kFoxInk);
+  if (pose == FoxPose::Sad || pose == FoxPose::Hungry) {
+    c.drawLine(X(-3), Y(3), X(0), Y(1), kFoxInk);
+    c.drawLine(X(0), Y(1), X(3), Y(3), kFoxInk);
+  } else if (pose == FoxPose::Eat) {
+    c.fillCircle(X(0), Y(2), R((frame & 1) ? 2.5f : 1.5f), kFoxInk);
+  } else if (!sleep) {
+    c.drawLine(X(-3), Y(1), X(0), Y(3), kFoxInk);
+    c.drawLine(X(0), Y(3), X(3), Y(1), kFoxInk);
+  }
+  // Props.
+  if (pose == FoxPose::Hungry || pose == FoxPose::Eat) {  // bowl
+    c.fillEllipse(X(-26), Y(28), R(9), R(4), 0x8A22);
+    c.fillRect(X(-35), Y(24), R(18), R(4), 0x8A22);
+    if (pose == FoxPose::Eat) c.fillEllipse(X(-26), Y(24), R(7), R(2), 0xC4A6);
+  }
+  c.setFont(g_small);
+  c.setTextColor(kFoxCream);
+  if (sleep) {
+    const int zx = X(16) + (int)(frame % 4) * 2, zy = Y(-26) - (int)(frame % 4) * 3;
+    c.drawString("z", zx, zy);
+    if (frame % 4 >= 2) c.drawString("Z", zx + R(7), zy - R(8));
+  }
+  if (pose == FoxPose::Excited) c.drawString("!", X(-2), Y(-48));
+  if (pose == FoxPose::Happy && (frame & 1)) {  // little hearts
+    c.fillCircle(X(-22), Y(-26), R(2), 0xF8B2);
+    c.fillCircle(X(22), Y(-30), R(2), 0xF8B2);
+  }
+}
+
+void drawBar(M5Canvas& c, int x, int y, int w, int h, int pct, uint16_t fg, uint16_t frame_col) {
+  if (pct < 0) pct = 0;
+  if (pct > 100) pct = 100;
+  c.drawRect(x, y, w, h, frame_col);
+  c.fillRect(x + 1, y + 1, (w - 2) * pct / 100, h - 2, fg);
+}
+
+void drawFoxScreen(M5Canvas& c, const App& app, const StatusInfo& s, const Theme& t) {
+  const pet::Pet* p = app.petPtr();
+  if (!p) return;
+  const uint32_t frame = s.now_ms / 250;
+  drawFox(c, 58, 72, 0.95f, foxPose(app), frame);
+  const int x = 118;
+  c.setFont(g_big);
+  c.setTextColor(t.accent);
+  c.drawString(strings::fox_title, x, 20);
+  c.setFont(g_small);
+  c.setTextColor(t.text);
+  char buf[40];
+  if (app.foxStats()) {
+    const pet::Stats& st = p->stats();
+    const uint32_t now = app.petNow();
+    const char* fmt[6] = {"Days together: %lu", "Messages sent: %lu", "Messages heard: %lu",
+                          "Nodes met: %lu", "Pats: %lu", "Meals: %lu"};
+    const unsigned long v[6] = {(unsigned long)p->daysTogether(now), (unsigned long)st.msgs_sent,
+                                (unsigned long)st.msgs_recv, (unsigned long)st.nodes_met,
+                                (unsigned long)st.pats, (unsigned long)st.feeds};
+    for (int i = 0; i < 6; i++) {
+      if (i == 5 && !p->food_enabled) break;
+      snprintf(buf, sizeof(buf), fmt[i], v[i]);
+      c.drawString(buf, x, 38 + i * 13);
+    }
+  } else {
+    snprintf(buf, sizeof(buf), strings::fox_lvl_fmt, p->level());
+    c.drawString(buf, x, 38);
+    c.setTextColor(t.accent);
+    c.drawString(pet::moodName(app.foxMood()), x + 60, 38);
+    c.setTextColor(t.text_dim);
+    const uint32_t a = p->xpLevelStart(), b = p->xpLevelNext(), xp = p->stats().xp;
+    if (b > a) snprintf(buf, sizeof(buf), strings::fox_xp_fmt, (unsigned long)xp, (unsigned long)b);
+    else snprintf(buf, sizeof(buf), strings::fox_xp_max_fmt, (unsigned long)xp);
+    c.drawString(buf, x, 54);
+    drawBar(c, x, 67, 114, 6, b > a ? (int)((xp - a) * 100 / (b - a)) : 100, t.accent, t.text_dim);
+    c.setTextColor(t.text);
+    c.drawString(strings::fox_fun, x, 80);
+    drawBar(c, x + 34, 82, 80, 6, p->stats().fun, t.ok, t.text_dim);
+    if (p->food_enabled) {
+      c.drawString(strings::fox_food, x, 94);
+      drawBar(c, x + 34, 96, 80, 6, p->stats().food, p->stats().food < 25 ? t.warn : t.ok, t.text_dim);
+    }
+  }
+}
+
+// Idle screen: the fox in the middle, the time on top, unread news below.
+void drawFoxIdle(M5Canvas& c, const App& app, const StatusInfo& s, const Theme& t) {
+  c.fillSprite(t.bg);
+  const uint32_t frame = s.now_ms / 250;
+  if (app.petPtr()) drawFox(c, 120, 74, 1.0f, foxPose(app), frame);
+  c.setFont(g_big);
+  c.setTextColor(t.text_dim);
+  c.setTextDatum(textdatum_t::top_center);
+  if (s.now_unix) {
+    char tbuf[16];
+    hhmm(s.now_unix, tbuf, sizeof(tbuf));
+    c.drawString(tbuf, 120, 2);
+  }
+  if (s.unread_total) {
+    char buf[32];
+    snprintf(buf, sizeof(buf), strings::fox_new_msgs_fmt, (unsigned long)s.unread_total, s.unread_total == 1 ? "" : "s");
+    c.setTextColor(t.accent);
+    c.drawString(buf, 120, kLHintTop - 12);
+  }
+  c.setTextDatum(textdatum_t::top_left);
+}
+
 void renderApp(M5Canvas& c, const App& app, const StatusInfo& s, const DisplaySettings& ds) {
   const Theme& t = activeTheme(ds);
   g_utc_off = s.utc_offset_s;
@@ -1344,14 +1543,26 @@ void renderApp(M5Canvas& c, const App& app, const StatusInfo& s, const DisplaySe
   c.fillSprite(t.bg);
   c.setTextDatum(textdatum_t::top_left);
 
+  if (app.foxIdle()) {
+    drawFoxIdle(c, app, s, t);
+    drawHintLarge(c, app, t);
+    c.setFont(&fonts::Font0);
+    return;
+  }
+  const bool fox = app.inFox() && app.mode() == Mode::Normal;
   const bool chat = app.inChat() && app.mode() == Mode::Normal;
   const bool console = app.inConsole() && app.mode() == Mode::Normal;
   const bool radar = app.inRadar() && app.mode() == Mode::Normal;
-  drawStatusLarge(c, s, t, app.mode() == Mode::Wizard ? strings::wiz_header : chat ? app.chatTitle() : console ? app.repeaterName() : radar ? strings::radar_title : strings::app_title);
+  drawStatusLarge(c, s, t, app.mode() == Mode::Wizard ? strings::wiz_header : chat ? app.chatTitle() : console ? app.repeaterName() : radar ? strings::radar_title : fox ? strings::fox_title : strings::app_title);
   const bool compose = chat && (app.typing() || app.draft()[0] != 0);
 
   switch (app.mode()) {
     case Mode::Normal:
+      if (fox) {
+        drawFoxScreen(c, app, s, t);
+        if (app.status()[0]) drawStatusLine(c, app, t, 118, 118, kLComposeTop + 2);
+        break;
+      }
       if (radar) {
         drawRadar(c, app, t);
         if (app.status()[0]) drawStatusLine(c, app, t, 112, 126, kLComposeTop + 2);

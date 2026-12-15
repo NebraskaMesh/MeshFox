@@ -2028,6 +2028,97 @@ void test_mention_suggestion_tab_completes(void) {
   TEST_ASSERT_NULL(app.mentionSuggestion());
 }
 
+
+static uint32_t s_fox_now = 1797300000u + 12 * 3600;  // UTC noon-ish
+static uint32_t foxNow() { return s_fox_now; }
+static const TimeHooks kFoxTime = {nullptr, nullptr, foxNow};
+static int s_pet_saves = 0;
+static void petSaved() { s_pet_saves++; }
+
+void test_fox_screen_open_pat_feed_stats(void) {
+  Store store;
+  fillStore(store);
+  App app(store, fakeSend);
+  cm::pet::Pet fox;
+  tz::TimeSettings ts = tz::defaults();
+  app.setTime(&ts, &kFoxTime);
+  app.setPet(&fox, petSaved);
+  s_pet_saves = 0;
+  // `0` only opens it from a main tab list, not from a chat.
+  app.handleKey(special(true, false, false, false));  // open a chat
+  TEST_ASSERT_TRUE(app.inChat());
+  app.handleKey(plain('0'));
+  TEST_ASSERT_FALSE(app.inFox());
+  TEST_ASSERT_EQUAL_STRING("0", app.draft());  // typed into the message instead
+  app.handleKey(special(false, true, false, false));
+  app.handleKey(plain('`'));
+  app.handleKey(plain('0'));
+  TEST_ASSERT_TRUE(app.inFox());
+  TEST_ASSERT_EQUAL_STRING(strings::hint_fox, app.hint());
+  // Pat: XP and the pat animation.
+  app.tick(1000);
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_UINT32(1, fox.stats().pats);
+  TEST_ASSERT_EQUAL(App::FoxAction::Pat, app.foxAction());
+  TEST_ASSERT_EQUAL_INT(1, s_pet_saves);
+  app.tick(4000);
+  TEST_ASSERT_EQUAL(App::FoxAction::None, app.foxAction());
+  // Feed: full at 80 + 35 -> next one is refused.
+  app.handleKey(plain('f'));
+  TEST_ASSERT_EQUAL_UINT32(1, fox.stats().feeds);
+  app.handleKey(plain('f'));
+  TEST_ASSERT_EQUAL_STRING(strings::fox_full, app.status());
+  // Stats page toggles with i; Back closes it first, then the fox screen.
+  app.handleKey(plain('i'));
+  TEST_ASSERT_TRUE(app.foxStats());
+  app.handleKey(plain('`'));
+  TEST_ASSERT_FALSE(app.foxStats());
+  TEST_ASSERT_TRUE(app.inFox());
+  app.handleKey(plain('`'));
+  TEST_ASSERT_FALSE(app.inFox());
+  // Food off in Setup: the row flips it, feeding is refused.
+  app.handleKey(plain('5'));
+  size_t r = 999;
+  for (size_t i = 0; i < app.rowCount(); i++)
+    if (strncmp(app.row(i).title, strings::label_fox_food, strlen(strings::label_fox_food)) == 0) r = i;
+  TEST_ASSERT_TRUE(r != 999);
+  TEST_ASSERT_EQUAL_STRING("Fox food: On", app.row(r).title);
+  while (app.highlight() != r) app.handleKey(plain('.'));
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_FALSE(fox.food_enabled);
+  TEST_ASSERT_EQUAL_STRING("Fox food: Off", app.row(r).title);
+  app.handleKey(plain('0'));
+  TEST_ASSERT_EQUAL_STRING(strings::hint_fox_nofood, app.hint());
+  app.handleKey(plain('f'));
+  TEST_ASSERT_EQUAL_STRING(strings::fox_food_off, app.status());
+  // A digit jumps to that tab and leaves the fox.
+  app.handleKey(plain('2'));
+  TEST_ASSERT_FALSE(app.inFox());
+  TEST_ASSERT_EQUAL_INT(1, app.tab());
+}
+
+void test_fox_idle_after_five_minutes(void) {
+  Store store;
+  fillStore(store);
+  App app(store, fakeSend);
+  app.tick(0);
+  app.tick(App::kIdleMs + 10);
+  TEST_ASSERT_FALSE(app.foxIdle());  // no fox wired: no idle screen
+  cm::pet::Pet fox;
+  app.setPet(&fox, nullptr);
+  app.handleKey(plain('.'));
+  const size_t hl = app.highlight();
+  app.tick(App::kIdleMs + 10 + App::kIdleMs - 1);
+  TEST_ASSERT_FALSE(app.foxIdle());
+  app.tick(App::kIdleMs + 10 + App::kIdleMs + 100);
+  TEST_ASSERT_TRUE(app.foxIdle());
+  TEST_ASSERT_EQUAL_STRING(strings::hint_fox_idle, app.hint());
+  // Any key only wakes it: the list is where it was.
+  app.handleKey(plain('.'));
+  TEST_ASSERT_FALSE(app.foxIdle());
+  TEST_ASSERT_EQUAL_UINT(hl, app.highlight());
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_keymap_not_typing);
@@ -2081,6 +2172,8 @@ int main(void) {
   RUN_TEST(test_mention_badge_and_sound);
   RUN_TEST(test_picker_inserts_emoji_and_mentions);
   RUN_TEST(test_mention_suggestion_tab_completes);
+  RUN_TEST(test_fox_screen_open_pat_feed_stats);
+  RUN_TEST(test_fox_idle_after_five_minutes);
   RUN_TEST(test_picker_in_text_box_and_full);
   RUN_TEST(test_wizard_full_run);
   RUN_TEST(test_wizard_without_radio_and_rerun);
@@ -2091,4 +2184,4 @@ int main(void) {
   RUN_TEST(test_contact_page_actions);
   RUN_TEST(test_add_contact_link_and_my_qr);
   return UNITY_END();
-}
+}

@@ -23,6 +23,7 @@ struct StatusInfo {
   uint32_t now_unix;  // device unix time for relative labels; 0 = clock unknown
   int32_t utc_offset_s = 0;  // local time = UTC + this (zone + DST)
   bool hour24 = true;        // false: 12-hour clock (1:05p)
+  uint32_t now_ms = 0;       // millis(), drives the fox animations
 };
 
 void renderApp(M5Canvas& c, const App& app, const StatusInfo& s, const DisplaySettings& ds);
@@ -32,4 +33,4 @@ void renderApp(M5Canvas& c, const App& app, const StatusInfo& s, const DisplaySe
 void renderSplash(M5Canvas& c, const DisplaySettings& ds, const char* status);
 
 }  // namespace ui
-}  // namespace cm
+}  // namespace cm

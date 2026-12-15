@@ -15,6 +15,7 @@
 #include "core/geo.h"
 #include "core/utf8.h"
 #include "core/mention.h"
+#include "pet/pet.h"
 #include "ui/emoji.h"
 
 namespace cm {
@@ -201,6 +202,25 @@ class App {
   void setRepeaterActions(const RepeaterActions* ra) { rpt_actions_ = ra; }
   // True while a repeater's page is open on the Repeaters tab.
   bool repeaterOpen() const { return rpt_open_; }
+
+  // --- MeshFox companion ----------------------------------------------------------
+  // `0` on a main tab list opens the fox screen; after kIdleMs without a key the
+  // fox fills the screen (idle animation) until any key is pressed. on_change
+  // runs after the fox or its food setting changed, so the wiring can save it.
+  static constexpr uint32_t kIdleMs = 5u * 60u * 1000u;
+  enum class FoxAction : uint8_t { None, Pat, Eat };
+  void setPet(pet::Pet* p, void (*on_change)()) { pet_ = p; pet_changed_ = on_change; }
+  const pet::Pet* petPtr() const { return pet_; }
+  bool inFox() const { return in_fox_; }
+  bool foxIdle() const { return fox_idle_; }
+  bool foxStats() const { return fox_stats_; }
+  // Pat / eat animation still playing (for 2 s after the key).
+  FoxAction foxAction() const { return (fox_action_ != FoxAction::None && now_ms_ - fox_action_ms_ < 2000) ? fox_action_ : FoxAction::None; }
+  pet::Mood foxMood() const;
+  uint32_t petNow() const;            // device unix time, 0 if unknown
+  // True while something on screen animates (the renderer redraws faster).
+  bool animating() const { return in_fox_ || fox_idle_; }
+  uint32_t lastKeyMs() const { return last_key_ms_; }
 
   // --- Contacts tab: favorites, filter, a page per contact ----------------------
   enum ContactFilter : uint8_t { CfAll, CfCompanions, CfRepeaters, CfRooms, CfSensors, CfCount };
@@ -393,6 +413,17 @@ class App {
   bool rpt_open_ = false;
   // Contacts tab state.
   const ContactActions* contact_actions_ = nullptr;
+  // MeshFox companion state.
+  pet::Pet* pet_ = nullptr;
+  void (*pet_changed_)() = nullptr;
+  bool in_fox_ = false;
+  bool fox_idle_ = false;
+  bool fox_stats_ = false;
+  FoxAction fox_action_ = FoxAction::None;
+  uint32_t fox_action_ms_ = 0;
+  uint32_t last_key_ms_ = 0;
+  void handleFoxKey(const input::KeyEvent& key);
+  int localHour() const;
   bool cp_open_ = false;
   bool hd_open_ = false;      // "Heard, not added" page
   int cl_heard_row_ = -1;     // row of the "Heard, not added" entry, -1 when none
@@ -513,4 +544,4 @@ class App {
 };
 
 }  // namespace ui
-}  // namespace cm
+}  // namespace cm
