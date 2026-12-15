@@ -1,5 +1,6 @@
 // Unity tests for src/core/tz: zone map, DST dates, offsets, parsing, blob.
 #include <unity.h>
+#include <stdio.h>
 #include <string.h>
 #include "core/tz.h"
 

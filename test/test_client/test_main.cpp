@@ -4,6 +4,7 @@
 // the same ones the parser tests use (MyMesh.cpp companion-v1.19.0 line refs
 // in src/proto/frames.h and test/test_proto/test_main.cpp).
 #include <unity.h>
+#include <stdio.h>
 #include <string.h>
 #include "proto/codes.h"
 #include "proto/client.h"
