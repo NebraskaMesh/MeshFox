@@ -1,5 +1,5 @@
 #pragma once
-// Favorite contacts, kept on the Cardputer (NVS "cardmesh"/"favs"): pinned to
+// Favorite contacts, kept on the Cardputer (NVS "meshfox"/"favs"): pinned to
 // the top of Contacts. Identified by the first 6 bytes of the public key.
 
 #include <stddef.h>

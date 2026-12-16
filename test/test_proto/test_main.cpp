@@ -20,10 +20,10 @@ void test_build_app_start(void) {
   // MyMesh.cpp:1065-1069 - CMD_APP_START + 7 reserved bytes + app name (no NUL).
   static const uint8_t expected[] = {
     CMD_APP_START, 0, 0, 0, 0, 0, 0, 0,
-    'C', 'a', 'r', 'd', 'M', 'e', 's', 'h'
+    'M', 'e', 's', 'h', 'F', 'o', 'x'
   };
   uint8_t out[FRAME_MAX];
-  size_t len = buildAppStart(out, FRAME_MAX, "CardMesh");
+  size_t len = buildAppStart(out, FRAME_MAX, "MeshFox");
   TEST_ASSERT_EQUAL_UINT(sizeof(expected), len);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, out, len);
 }
@@ -172,7 +172,7 @@ void test_parse_device_info(void) {
   frame[4] = 0x34; frame[5] = 0x12;      // ble_pin = 0x1234, little-endian (:1053)
   memcpy(&frame[8], "01234567890", 11);  // build_date, 12-byte zero-padded field (:1055-1057)
   memcpy(&frame[20], "M5Stack", 7);      // manufacturer, 40-byte field (:1058)
-  memcpy(&frame[60], "cardmesh-v0.0.1", 15);  // fw_version, 20-byte field (:1060)
+  memcpy(&frame[60], "meshfox-v0.0.1", 14);  // fw_version, 20-byte field (:1060)
   frame[80] = 1;                         // repeat_en (:1062)
   frame[81] = 2;                         // path_hash_mode (:1063)
   DeviceInfo info;
@@ -183,7 +183,7 @@ void test_parse_device_info(void) {
   TEST_ASSERT_EQUAL_UINT32(0x1234u, info.ble_pin);
   TEST_ASSERT_EQUAL_STRING("01234567890", info.firmware_build_date);
   TEST_ASSERT_EQUAL_STRING("M5Stack", info.manufacturer);
-  TEST_ASSERT_EQUAL_STRING("cardmesh-v0.0.1", info.firmware_version);
+  TEST_ASSERT_EQUAL_STRING("meshfox-v0.0.1", info.firmware_version);
   TEST_ASSERT_EQUAL_UINT(1, info.repeat_enabled);
   TEST_ASSERT_EQUAL_UINT(2, info.path_hash_mode);
   TEST_ASSERT_TRUE(info.has_path_hash_mode);

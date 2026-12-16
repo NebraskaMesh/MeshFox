@@ -53,13 +53,10 @@ Then read the [user guide](docs/USER_GUIDE.md). Plans for the future: [docs/ROAD
 Requires [PlatformIO](https://platformio.org/).
 
 ```sh
-pio run -e cardmesh            # build the firmware
+pio run -e meshfox             # build the firmware
 pio test -e native             # unit tests on your PC (no hardware needed)
 python tools/make_release.py   # full + update .bin files into release/
 ```
-
-The build environment is still called `cardmesh` (the project's old name) so that saved settings
-from earlier versions keep working.
 
 ## How it works
 

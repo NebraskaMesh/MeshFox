@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Everything now uses the MeshFox name: build environment `meshfox` (`pio run -e meshfox`),
+  `MESHFOX_VERSION`, and the settings storage. Settings saved by older versions (stored under the
+  old name) are moved over automatically at the first start, so nothing is lost when updating.
+
 ## v0.10.0
 
 **MeshFox companion**

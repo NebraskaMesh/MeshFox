@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the MeshFox release bundle for the Cardputer-Adv.
 
-Run after `pio run -e cardmesh`. Reads the version from src/ui/strings.h
+Run after `pio run -e meshfox`. Reads the version from src/ui/strings.h
 (splash_version), merges bootloader + partitions + firmware into one
 full-flash image with esptool, and writes into release/:
 
@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BUILD_DIR = ROOT / ".pio" / "build" / "cardmesh"
+BUILD_DIR = ROOT / ".pio" / "build" / "meshfox"
 STRINGS_H = ROOT / "src" / "ui" / "strings.h"
 RELEASE_DIR = ROOT / "release"
 
@@ -54,11 +54,11 @@ def sha256(path):
 
 def main():
     if not BUILD_DIR.is_dir():
-        die(f"build dir not found: {BUILD_DIR} (run: pio run -e cardmesh)")
+        die(f"build dir not found: {BUILD_DIR} (run: pio run -e meshfox)")
     missing = [name for name, _ in PARTS if not (BUILD_DIR / name).is_file()]
     if missing:
         die(f"missing build artifact(s) in {BUILD_DIR}: {', '.join(missing)} "
-            f"(run: pio run -e cardmesh)")
+            f"(run: pio run -e meshfox)")
 
     version = read_version()
     RELEASE_DIR.mkdir(exist_ok=True)
@@ -96,4 +96,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main()

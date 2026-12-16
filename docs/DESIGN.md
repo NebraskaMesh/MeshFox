@@ -1,6 +1,6 @@
 # MeshFox design
 
-MeshFox (formerly CardMesh) is a MeshCore firmware for the M5Stack Cardputer-Adv with the Cap
+MeshFox is a MeshCore firmware for the M5Stack Cardputer-Adv with the Cap
 LoRa-1262. This is the developer overview; the user-facing guide is [USER_GUIDE.md](USER_GUIDE.md).
 
 ## Goals (priority order)
@@ -33,7 +33,7 @@ ui::App (pure logic) -> model::Store <- proto::CompanionClient
                                       SX1262 radio
 ```
 
-- `MyMesh` and `DataStore` are compiled from `.pio/libdeps/cardmesh/MeshCore/examples/companion_radio`.
+- `MyMesh` and `DataStore` are compiled from `.pio/libdeps/meshfox/MeshCore/examples/companion_radio`.
   The command, reply and push codes are mirrored in `src/proto/codes.h` with line references.
 - `CompanionClient` runs the connect sequence (device query, app start, contacts, channels, sync),
   then one queued command at a time (`lastOp()` reports results). Sends are never retried.
@@ -61,8 +61,9 @@ ui::App (pure logic) -> model::Store <- proto::CompanionClient
 - `tools/` emoji and logo generators, `make_release.py`
 
 ## Saved data
-- NVS namespace `cardmesh` (old name kept so settings survive): display, sound, units, time,
-  repeater passwords, setup done, Transmit switch, old favourites (moved to the radio, then deleted).
+- NVS namespace `meshfox`: display, sound, units, time, repeater passwords, setup done, Transmit
+  switch, power settings, the fox, old favourites (moved to the radio, then deleted). Builds before
+  v0.11 used the namespace `cardmesh`; `migrateNvs()` copies it over once at boot, then erases it.
 - SPIFFS: MeshCore's own files (identity, contacts, channels, prefs) and `/mf_hist`.
 
 ## Keys
@@ -85,6 +86,6 @@ ui::App (pure logic) -> model::Store <- proto::CompanionClient
 ## Releases
 `tools/make_release.py` merges bootloader + partitions + firmware into `-full.bin` (flash at 0x0)
 and copies `firmware.bin` as `-update.bin` (flash at 0x10000), plus `SHA256SUMS.txt`. The version
-comes from `splash_version` in `src/ui/strings.h` (keep `CARDMESH_VERSION` / `FIRMWARE_VERSION` in
+comes from `splash_version` in `src/ui/strings.h` (keep `MESHFOX_VERSION` / `FIRMWARE_VERSION` in
 `platformio.ini` in step). The GitHub workflow builds and tests every push and attaches the files
 to a release when a `v*` tag is pushed.

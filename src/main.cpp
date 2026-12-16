@@ -1,4 +1,4 @@
-// MeshFox (was CardMesh): tab UI (Chats/Contacts/Repeaters/GPS/Setup) over the
+// MeshFox: tab UI (Chats/Contacts/Repeaters/GPS/Setup) over the
 // MeshCore engine and the companion client, both talking through the loopback
 // link. Without a Cap LoRa-1262 only a minimal screen is drawn.
 
@@ -8,6 +8,7 @@
 #include <M5GFX.h>
 #include <SPIFFS.h>
 #include <Preferences.h>
+#include <nvs.h>
 #include <Mesh.h>
 #include "MyMesh.h"
 #include <target.h>
@@ -34,6 +35,81 @@
 #include <ui/theme.h>
 #include <ui/strings.h>
 
+// --- Settings storage -----------------------------------------------------------
+// All settings live in NVS namespace "meshfox". Builds before v0.11 used the
+// project's old name "cardmesh"; migrateNvs() copies those keys over once at
+// boot so updating keeps every setting, then erases the old namespace.
+static constexpr const char* kNvs = "meshfox";
+static constexpr const char* kNvsOld = "cardmesh";
+
+static bool copyNvsKey(nvs_handle_t src, nvs_handle_t dst, const nvs_entry_info_t& e) {
+  const char* k = e.key;
+  switch (e.type) {
+    case NVS_TYPE_U8:  { uint8_t v;  return nvs_get_u8(src, k, &v) == ESP_OK && nvs_set_u8(dst, k, v) == ESP_OK; }
+    case NVS_TYPE_I8:  { int8_t v;   return nvs_get_i8(src, k, &v) == ESP_OK && nvs_set_i8(dst, k, v) == ESP_OK; }
+    case NVS_TYPE_U16: { uint16_t v; return nvs_get_u16(src, k, &v) == ESP_OK && nvs_set_u16(dst, k, v) == ESP_OK; }
+    case NVS_TYPE_I16: { int16_t v;  return nvs_get_i16(src, k, &v) == ESP_OK && nvs_set_i16(dst, k, v) == ESP_OK; }
+    case NVS_TYPE_U32: { uint32_t v; return nvs_get_u32(src, k, &v) == ESP_OK && nvs_set_u32(dst, k, v) == ESP_OK; }
+    case NVS_TYPE_I32: { int32_t v;  return nvs_get_i32(src, k, &v) == ESP_OK && nvs_set_i32(dst, k, v) == ESP_OK; }
+    case NVS_TYPE_U64: { uint64_t v; return nvs_get_u64(src, k, &v) == ESP_OK && nvs_set_u64(dst, k, v) == ESP_OK; }
+    case NVS_TYPE_I64: { int64_t v;  return nvs_get_i64(src, k, &v) == ESP_OK && nvs_set_i64(dst, k, v) == ESP_OK; }
+    case NVS_TYPE_STR: {
+      size_t n = 0;
+      if (nvs_get_str(src, k, nullptr, &n) != ESP_OK || n == 0) return false;
+      char* buf = (char*)malloc(n);
+      if (!buf) return false;
+      bool ok = nvs_get_str(src, k, buf, &n) == ESP_OK && nvs_set_str(dst, k, buf) == ESP_OK;
+      free(buf);
+      return ok;
+    }
+    case NVS_TYPE_BLOB: {
+      size_t n = 0;
+      if (nvs_get_blob(src, k, nullptr, &n) != ESP_OK) return false;
+      void* buf = malloc(n ? n : 1);
+      if (!buf) return false;
+      bool ok = nvs_get_blob(src, k, buf, &n) == ESP_OK && nvs_set_blob(dst, k, buf, n) == ESP_OK;
+      free(buf);
+      return ok;
+    }
+    default: return false;
+  }
+}
+
+static void migrateNvs() {
+  // Nothing stored under the old name (new device, or already moved): done.
+  nvs_iterator_t it = nvs_entry_find("nvs", kNvsOld, NVS_TYPE_ANY);
+  if (!it) return;
+  nvs_handle_t src, dst;
+  if (nvs_open(kNvsOld, NVS_READWRITE, &src) != ESP_OK) {
+    nvs_release_iterator(it);
+    return;
+  }
+  if (nvs_open(kNvs, NVS_READWRITE, &dst) != ESP_OK) {
+    nvs_release_iterator(it);
+    nvs_close(src);
+    return;
+  }
+  bool all_ok = true;
+  int moved = 0;
+  while (it) {
+    nvs_entry_info_t e;
+    nvs_entry_info(it, &e);
+    if (copyNvsKey(src, dst, e)) moved++;
+    else all_ok = false;
+    it = nvs_entry_next(it);  // returns NULL (and frees) after the last entry
+  }
+  all_ok = all_ok && nvs_commit(dst) == ESP_OK;
+  nvs_close(dst);
+  // Erase the old namespace only when every key made it across; otherwise
+  // keep it so the next boot tries again.
+  if (all_ok) {
+    nvs_erase_all(src);
+    nvs_commit(src);
+  }
+  nvs_close(src);
+  Serial.printf("[boot] settings moved to \"%s\": %d keys%s\n", kNvs, moved, all_ok ? "" : " (some failed, will retry)");
+}
+
 // The UI builds its lists on the stack; the default 8 KB loop stack is too tight.
 SET_LOOP_TASK_STACK_SIZE(24 * 1024);
 
@@ -56,12 +132,12 @@ struct LoopbackLink : cm::proto::FrameLink {
 
 static LoopbackLink lb_link;
 static cm::model::Store g_store;
-// Theme, text size and custom colors; saved in NVS ("cardmesh"/"display").
+// Theme, text size and custom colors; saved in NVS ("meshfox"/"display").
 static cm::ui::DisplaySettings g_display = cm::ui::defaults();
 
 static void loadDisplay() {
   Preferences p;
-  if (!p.begin("cardmesh", true)) return;  // namespace not created yet: defaults
+  if (!p.begin(kNvs, true)) return;  // namespace not created yet: defaults
   uint8_t buf[128];
   size_t n = p.getBytesLength("display");
   if (n > 0 && n <= sizeof(buf) && p.getBytes("display", buf, n) == n) {
@@ -76,18 +152,18 @@ static void saveDisplay() {
   size_t n = cm::ui::serialize(g_display, buf, sizeof(buf));
   if (n == 0) return;
   Preferences p;
-  if (!p.begin("cardmesh", false)) return;
+  if (!p.begin(kNvs, false)) return;
   p.putBytes("display", buf, n);
   p.end();
 }
 
 // --- Sound: UI tones on the Cardputer speaker --------------------------------
-// Level 0 = Off, 1 = Low, 2 = High. Saved in NVS ("cardmesh"/"sound").
+// Level 0 = Off, 1 = Low, 2 = High. Saved in NVS ("meshfox"/"sound").
 static uint8_t g_sound_level = 1;
 
 static void loadSound() {
   Preferences p;
-  if (!p.begin("cardmesh", true)) return;
+  if (!p.begin(kNvs, true)) return;
   g_sound_level = p.getUChar("sound", 1);
   p.end();
   if (g_sound_level > 2) g_sound_level = 2;
@@ -95,40 +171,40 @@ static void loadSound() {
 
 static void saveSound() {
   Preferences p;
-  if (!p.begin("cardmesh", false)) return;
+  if (!p.begin(kNvs, false)) return;
   p.putUChar("sound", g_sound_level);
   p.end();
 }
 
 // --- Radar ------------------------------------------------------------------
 // Our advert position (fallback center when there is no GPS fix) and the
-// distance units (0 = miles/feet, 1 = km/m; NVS "cardmesh"/"units").
+// distance units (0 = miles/feet, 1 = km/m; NVS "meshfox"/"units").
 static int32_t g_self_pos[2] = {0, 0};
 static uint8_t g_metric = 0;
 
 static void loadUnits() {
   Preferences p;
-  if (!p.begin("cardmesh", true)) return;
+  if (!p.begin(kNvs, true)) return;
   g_metric = p.getUChar("units", 0) ? 1 : 0;
   p.end();
 }
 
 static void saveUnits() {
   Preferences p;
-  if (!p.begin("cardmesh", false)) return;
+  if (!p.begin(kNvs, false)) return;
   p.putUChar("units", g_metric);
   p.end();
 }
 
 // --- Contacts: favourites and management actions --------------------------------
-// v0.7 kept favourites in NVS ("cardmesh"/"favs"); they now live in the radio's
+// v0.7 kept favourites in NVS ("meshfox"/"favs"); they now live in the radio's
 // contact flags (the engine never overwrites a favourite when the list is full).
 // The old list is read once and moved over by migrateFavs().
 static cm::model::Favorites g_favs;
 
 static void loadFavs() {
   Preferences p;
-  if (!p.begin("cardmesh", true)) return;
+  if (!p.begin(kNvs, true)) return;
   uint8_t buf[5 + cm::model::kFavMax * 6];
   size_t n = p.getBytesLength("favs");
   if (n > 0 && n <= sizeof(buf) && p.getBytes("favs", buf, n) == n) g_favs.deserialize(buf, n);
@@ -138,22 +214,22 @@ static void loadFavs() {
 
 
 // --- First-run setup -----------------------------------------------------------
-// NVS "cardmesh"/"setup_done" = 1 once the wizard has been finished.
+// NVS "meshfox"/"setup_done" = 1 once the wizard has been finished.
 static bool g_setup_done = false;
 
 static void loadSetupDone() {
   Preferences p;
-  if (!p.begin("cardmesh", true)) return;
+  if (!p.begin(kNvs, true)) return;
   g_setup_done = p.getUChar("setup_done", 0) != 0;
   p.end();
 }
 
-// --- Transmit switch (NVS "cardmesh"/"tx_on"): kept across power cycles --------
+// --- Transmit switch (NVS "meshfox"/"tx_on"): kept across power cycles --------
 static bool g_tx_saved = false;
 
 static void loadTransmit() {
   Preferences p;
-  if (!p.begin("cardmesh", true)) return;
+  if (!p.begin(kNvs, true)) return;
   g_tx_saved = p.getUChar("tx_on", 0) != 0;
   p.end();
 }
@@ -162,7 +238,7 @@ static void saveTransmitIfChanged(bool on) {
   if (on == g_tx_saved) return;
   g_tx_saved = on;
   Preferences p;
-  if (!p.begin("cardmesh", false)) return;
+  if (!p.begin(kNvs, false)) return;
   p.putUChar("tx_on", on ? 1 : 0);
   p.end();
 }
@@ -218,7 +294,7 @@ static void saveHistoryIfDue() {
 static void saveSetupDone() {
   g_setup_done = true;
   Preferences p;
-  if (!p.begin("cardmesh", false)) return;
+  if (!p.begin(kNvs, false)) return;
   p.putUChar("setup_done", 1);
   p.end();
 }
@@ -260,12 +336,12 @@ static void pumpSound() {
   M5Cardputer.Speaker.tone(n.hz, n.ms);
 }
 
-// Time zone and clock settings; saved in NVS ("cardmesh"/"time").
+// Time zone and clock settings; saved in NVS ("meshfox"/"time").
 static cm::tz::TimeSettings g_time = cm::tz::defaults();
 
 static void loadTime() {
   Preferences p;
-  if (!p.begin("cardmesh", true)) return;  // namespace not created yet: defaults
+  if (!p.begin(kNvs, true)) return;  // namespace not created yet: defaults
   uint8_t buf[32];
   size_t n = p.getBytesLength("time");
   if (n > 0 && n <= sizeof(buf) && p.getBytes("time", buf, n) == n) {
@@ -280,7 +356,7 @@ static void saveTime() {
   size_t n = cm::tz::serialize(g_time, buf, sizeof(buf));
   if (n == 0) return;
   Preferences p;
-  if (!p.begin("cardmesh", false)) return;
+  if (!p.begin(kNvs, false)) return;
   p.putBytes("time", buf, n);
   p.end();
 }
@@ -294,7 +370,7 @@ static cm::gps::NmeaParser g_gps;
 static cm::gps::Fix g_gps_fix;
 static uint32_t nowMs() { return millis(); }
 
-// --- Battery saving (NVS "cardmesh"/"gps_mode" + "scr_off") ------------------
+// --- Battery saving (NVS "meshfox"/"gps_mode" + "scr_off") ------------------
 // cm::power::Manager decides screen brightness and whether the GPS should be
 // awake. The AT6668 has no power pin and no wake command: $PCAS12,<s> puts it
 // in standby for s seconds, after which it wakes by itself. We use short 60 s
@@ -316,7 +392,7 @@ static void gpsSend(const char* body) {
 
 static void loadPower() {
   Preferences p;
-  if (p.begin("cardmesh", true)) {
+  if (p.begin(kNvs, true)) {
     g_power_set.gps_mode = p.getUChar("gps_mode", cm::power::GpsPowerSave);
     g_power_set.screen_off_min = p.getUChar("scr_off", 10);
     p.end();
@@ -330,7 +406,7 @@ static void loadPower() {
 static void savePower() {
   g_power.setSettings(g_power_set);
   Preferences p;
-  if (!p.begin("cardmesh", false)) return;
+  if (!p.begin(kNvs, false)) return;
   p.putUChar("gps_mode", g_power_set.gps_mode);
   p.putUChar("scr_off", g_power_set.screen_off_min);
   p.end();
@@ -343,7 +419,7 @@ static bool sendFn(const cm::model::ConvId& conv, const char* text);
 
 static cm::ui::App app(g_store, sendFn);
 
-// --- MeshFox companion (NVS "cardmesh"/"pet" + "pet_food") -------------------------
+// --- MeshFox companion (NVS "meshfox"/"pet" + "pet_food") -------------------------
 // Saved 5 s after the last change, so a run of pats is one flash write.
 static cm::pet::Pet g_pet;
 static uint32_t g_pet_change_ms = 0;
@@ -351,7 +427,7 @@ static bool g_pet_save_due = false;
 
 static void loadPet() {
   Preferences p;
-  if (!p.begin("cardmesh", true)) return;
+  if (!p.begin(kNvs, true)) return;
   uint8_t buf[cm::pet::Pet::kBlobSize];
   if (p.getBytesLength("pet") == sizeof(buf) && p.getBytes("pet", buf, sizeof(buf)) == sizeof(buf))
     g_pet.deserialize(buf, sizeof(buf));
@@ -371,7 +447,7 @@ static void savePetIfDue() {
   uint8_t buf[cm::pet::Pet::kBlobSize];
   const size_t n = g_pet.serialize(buf, sizeof(buf));
   Preferences p;
-  if (n && p.begin("cardmesh", false)) {
+  if (n && p.begin(kNvs, false)) {
     p.putBytes("pet", buf, n);
     p.putUChar("pet_food", g_pet.food_enabled ? 1 : 0);
     p.end();
@@ -531,7 +607,7 @@ static void migrateFavs(bool ui_waiting) {
     }
   }
   Preferences p;
-  if (p.begin("cardmesh", false)) {
+  if (p.begin(kNvs, false)) {
     if (p.isKey("favs")) p.remove("favs");
     p.end();
   }
@@ -539,7 +615,7 @@ static void migrateFavs(bool ui_waiting) {
 }
 
 // Repeaters tab: login, status and remote commands for one repeater at a time.
-// Passwords that log in successfully are remembered (NVS "cardmesh"/"rptpw").
+// Passwords that log in successfully are remembered (NVS "meshfox"/"rptpw").
 static cm::model::PasswordBook g_pw_book;
 static uint8_t g_pending_pw_prefix[6];
 static char g_pending_pw[cm::model::kPwMax + 1];
@@ -547,7 +623,7 @@ static bool g_pending_pw_set = false;
 
 static void loadPasswords() {
   Preferences p;
-  if (!p.begin("cardmesh", true)) return;
+  if (!p.begin(kNvs, true)) return;
   uint8_t buf[200];
   size_t n = p.getBytesLength("rptpw");
   if (n > 0 && n <= sizeof(buf) && p.getBytes("rptpw", buf, n) == n) g_pw_book.deserialize(buf, n);
@@ -559,7 +635,7 @@ static void savePasswords() {
   size_t n = g_pw_book.serialize(buf, sizeof(buf));
   if (n == 0) return;
   Preferences p;
-  if (!p.begin("cardmesh", false)) return;
+  if (!p.begin(kNvs, false)) return;
   p.putBytes("rptpw", buf, n);
   p.end();
 }
@@ -604,6 +680,7 @@ void setup() {
   Serial.begin(115200);
   board.begin();
   Serial.printf("[boot] MeshFox board=%s cap=%d\n", board.kindName(), (int)board.hasCap());
+  migrateNvs();  // before any settings are read
   loadDisplay();
   // Start screen while the radio comes up (at least kSplashMs on screen).
   canvas.createSprite(240, 135);
