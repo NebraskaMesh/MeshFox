@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "gps/cas.h"
 #include "gps/nmea.h"
 
 using cm::gps::Fix;
@@ -136,6 +137,40 @@ void test_long_line_dropped(void) {
   TEST_ASSERT_EQUAL_UINT(0u, g_parser.badChecksums());
 }
 
+// ---------------------------------------------------------------------------
+// CASIC $PCAS command support (src/gps/cas)
+// ---------------------------------------------------------------------------
+
+// The checksum from the CASIC spec example: $PCAS02,1000*2E (1 fix per s).
+void test_cas_checksum_doc_example(void) {
+  TEST_ASSERT_EQUAL_HEX8(0x2E, cm::gps::sentenceChecksum("PCAS02,1000"));
+}
+
+// buildSentence produces the full spec sentence, '$' and NUL included.
+void test_cas_build_sentence_doc_example(void) {
+  char out[32];
+  TEST_ASSERT_TRUE(cm::gps::buildSentence("PCAS02,1000", out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("$PCAS02,1000*2E", out);
+}
+
+// The standby command used by power save: 840 s (14 min) between fixes.
+void test_cas_build_sentence_standby(void) {
+  char out[32];
+  TEST_ASSERT_TRUE(cm::gps::buildSentence("PCAS12,840", out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("$PCAS12,840*12", out);
+}
+
+// A buffer too small for the sentence plus NUL: false, out untouched.
+void test_cas_build_sentence_too_small(void) {
+  char out[10] = "untouche";
+  TEST_ASSERT_FALSE(cm::gps::buildSentence("PCAS02,1000", out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("untouche", out);
+  // Exactly big enough works: 11-char body -> 11 + 5 = 16 bytes.
+  char tight[16];
+  TEST_ASSERT_TRUE(cm::gps::buildSentence("PCAS02,1000", tight, sizeof tight));
+  TEST_ASSERT_EQUAL_STRING("$PCAS02,1000*2E", tight);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_wikipedia_rmc_1994);
@@ -147,5 +182,9 @@ int main(void) {
   RUN_TEST(test_bad_checksum_counted_and_ignored);
   RUN_TEST(test_rmc_status_v_invalid);
   RUN_TEST(test_long_line_dropped);
+  RUN_TEST(test_cas_checksum_doc_example);
+  RUN_TEST(test_cas_build_sentence_doc_example);
+  RUN_TEST(test_cas_build_sentence_standby);
+  RUN_TEST(test_cas_build_sentence_too_small);
   return UNITY_END();
-}
+}

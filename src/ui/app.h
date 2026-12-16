@@ -16,6 +16,7 @@
 #include "core/utf8.h"
 #include "core/mention.h"
 #include "pet/pet.h"
+#include "core/power.h"
 #include "ui/emoji.h"
 
 namespace cm {
@@ -304,6 +305,12 @@ class App {
   bool consolePending() const;
   size_t consoleScroll() const { return console_scroll_; }  // newest line shown
   void setGps(const gps::Fix* fix, const GpsActions* actions) { gps_fix_ = fix; gps_actions_ = actions; }
+  // Battery saving: the Setup rows "GPS power:" and "Screen off:" edit *ps and
+  // call on_change (the wiring saves it). gps_sleeping: power save has the
+  // module asleep right now; the GPS tab says so.
+  void setPower(power::Settings* ps, void (*on_change)()) { power_ = ps; power_changed_ = on_change; }
+  void setGpsSleeping(bool s) { gps_sleeping_ = s; }
+  bool gpsSleeping() const { return gps_sleeping_; }
   const DisplaySettings* display() const { return display_; }
   // Custom color editor (Mode::ColorEdit): the role being edited.
   int editRole() const { return edit_role_; }
@@ -483,6 +490,9 @@ class App {
   Sound pending_sound_ = Sound::None;
   size_t soundRow() const { return display_ ? 9 : 6; }
   const GpsActions* gps_actions_ = nullptr;
+  power::Settings* power_ = nullptr;
+  void (*power_changed_)() = nullptr;
+  bool gps_sleeping_ = false;
   void (*display_changed_)() = nullptr;
   int edit_role_ = 0;
   Mode mode_ = Mode::Normal;

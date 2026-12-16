@@ -800,8 +800,15 @@ void App::buildGps() {
     row_actionable[n] = actionable;
     n++;
   };
-  if (!f || (!f->valid && f->sats == 0 && f->unix_time == 0)) {
-    add(strings::gps_no_data, false);
+  if (power_ && power_->gps_mode == power::GpsOff) {
+    add(strings::gps_off_setup, false);
+  } else if (gps_sleeping_) {
+    add(strings::gps_sleeping, false);  // the last fix stays readable below
+  }
+  if (power_ && power_->gps_mode == power::GpsOff) {
+    // nothing more: no live data while the module is off
+  } else if (!f || (!f->valid && f->sats == 0 && f->unix_time == 0)) {
+    if (!gps_sleeping_) add(strings::gps_no_data, false);
   } else {
     snprintf(buf, sizeof(buf), f->valid ? strings::gps_fix_fmt : strings::gps_search_fmt, (unsigned)f->sats);
     add(buf, false);
@@ -1376,6 +1383,18 @@ void App::buildSetup() {
   }
   if (pet_) {
     snprintf(buf, sizeof(buf), "%s %s", strings::label_fox_food, pet_->food_enabled ? strings::on_text : strings::off_text);
+    copyTrunc(rows[n++].title, sizeof(rows[0].title), buf);
+  }
+  if (power_) {
+    const char* gm = power_->gps_mode == power::GpsAlwaysOn ? strings::gps_mode_always
+                     : power_->gps_mode == power::GpsOff     ? strings::gps_mode_off
+                                                             : strings::gps_mode_save;
+    snprintf(buf, sizeof(buf), "%s %s", strings::label_gps_power, gm);
+    copyTrunc(rows[n++].title, sizeof(rows[0].title), buf);
+    char v[16];
+    if (power_->screen_off_min == 0) copyTrunc(v, sizeof(v), strings::screen_off_never);
+    else snprintf(v, sizeof(v), strings::screen_off_fmt, (unsigned)power_->screen_off_min);
+    snprintf(buf, sizeof(buf), "%s %s", strings::label_screen_off, v);
     copyTrunc(rows[n++].title, sizeof(rows[0].title), buf);
   }
   copyTrunc(rows[n++].title, sizeof(rows[0].title), strings::row_rerun_setup);
@@ -1966,6 +1985,24 @@ void App::confirmYes() {
 void App::setupOpen(size_t row) {
   if (row < row_count && strcmp(rows[row].title, strings::row_rerun_setup) == 0) {
     startWizard();
+    return;
+  }
+  if (power_ && row < row_count && strncmp(rows[row].title, strings::label_gps_power, strlen(strings::label_gps_power)) == 0) {
+    // Power save -> Always on -> Off -> Power save
+    power_->gps_mode = power_->gps_mode == power::GpsPowerSave ? power::GpsAlwaysOn
+                       : power_->gps_mode == power::GpsAlwaysOn ? power::GpsOff
+                                                                : power::GpsPowerSave;
+    if (power_changed_) power_changed_();
+    rebuild();
+    return;
+  }
+  if (power_ && row < row_count && strncmp(rows[row].title, strings::label_screen_off, strlen(strings::label_screen_off)) == 0) {
+    static const uint8_t kSteps[] = {1, 2, 5, 10, 0};
+    size_t i = 0;
+    while (i < sizeof(kSteps) && kSteps[i] != power_->screen_off_min) i++;
+    power_->screen_off_min = kSteps[(i + 1) % sizeof(kSteps)];
+    if (power_changed_) power_changed_();
+    rebuild();
     return;
   }
   if (pet_ && row < row_count && strncmp(rows[row].title, strings::label_fox_food, strlen(strings::label_fox_food)) == 0) {

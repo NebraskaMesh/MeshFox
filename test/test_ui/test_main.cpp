@@ -2097,6 +2097,66 @@ void test_fox_screen_open_pat_feed_stats(void) {
   TEST_ASSERT_EQUAL_INT(1, app.tab());
 }
 
+static int s_power_saves = 0;
+static void powerSaved() { s_power_saves++; }
+static size_t findPrefix(App& app, const char* prefix) {
+  for (size_t i = 0; i < app.rowCount(); i++)
+    if (strncmp(app.row(i).title, prefix, strlen(prefix)) == 0) return i;
+  return 999;
+}
+
+void test_setup_power_rows_cycle(void) {
+  Store store;
+  fillStore(store);
+  App app(store, fakeSend);
+  cm::power::Settings ps = cm::power::defaults();
+  app.setPower(&ps, powerSaved);
+  s_power_saves = 0;
+  app.handleKey(plain('5'));
+  size_t g = findPrefix(app, strings::label_gps_power);
+  size_t sc = findPrefix(app, strings::label_screen_off);
+  TEST_ASSERT_TRUE(g != 999 && sc != 999);
+  TEST_ASSERT_EQUAL_STRING("GPS power: Power save", app.row(g).title);
+  TEST_ASSERT_EQUAL_STRING("Screen off: 10 min", app.row(sc).title);
+  while (app.highlight() != g) app.handleKey(plain('.'));
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_STRING("GPS power: Always on", app.row(g).title);
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_STRING("GPS power: Off", app.row(g).title);
+  TEST_ASSERT_EQUAL_UINT8(cm::power::GpsOff, ps.gps_mode);
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_STRING("GPS power: Power save", app.row(g).title);
+  while (app.highlight() != sc) app.handleKey(plain('.'));
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_STRING("Screen off: Never", app.row(sc).title);
+  TEST_ASSERT_EQUAL_UINT8(0, ps.screen_off_min);
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_STRING("Screen off: 1 min", app.row(sc).title);
+  TEST_ASSERT_EQUAL_INT(5, s_power_saves);
+}
+
+void test_gps_tab_power_states(void) {
+  Store store;
+  fillStore(store);
+  App app(store, fakeSend);
+  cm::gps::Fix fix{};
+  cm::ui::GpsActions ga{gpsSetClock, gpsSetLoc};
+  app.setGps(&fix, &ga);
+  cm::power::Settings ps = cm::power::defaults();
+  app.setPower(&ps, powerSaved);
+  app.setGpsSleeping(true);
+  app.handleKey(plain('4'));
+  TEST_ASSERT_EQUAL_STRING(strings::gps_sleeping, app.row(0).title);
+  TEST_ASSERT_TRUE(findRow(app, strings::gps_radar) < app.rowCount());
+  ps.gps_mode = cm::power::GpsOff;
+  app.setGpsSleeping(false);
+  app.refresh();
+  TEST_ASSERT_EQUAL_STRING(strings::gps_off_setup, app.row(0).title);
+  ps.gps_mode = cm::power::GpsPowerSave;
+  app.refresh();
+  TEST_ASSERT_EQUAL_STRING(strings::gps_no_data, app.row(0).title);
+}
+
 void test_fox_idle_after_five_minutes(void) {
   Store store;
   fillStore(store);
@@ -2181,6 +2241,8 @@ int main(void) {
   RUN_TEST(test_contacts_order_filter_and_favorites);
   RUN_TEST(test_heard_list_and_full_banner);
   RUN_TEST(test_setup_autoadd_rows);
+  RUN_TEST(test_setup_power_rows_cycle);
+  RUN_TEST(test_gps_tab_power_states);
   RUN_TEST(test_contact_page_actions);
   RUN_TEST(test_add_contact_link_and_my_qr);
   return UNITY_END();

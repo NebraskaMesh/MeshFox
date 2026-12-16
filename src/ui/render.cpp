@@ -431,6 +431,20 @@ void drawTabsLarge(M5Canvas& c, const App& app, const Theme& t) {
   }
 }
 
+// A filled arrow in a keycap, drawn row by row so it is crisp at this size:
+// 'u'/'d' are 7 wide x 4 tall, 'l'/'r' are 4 wide x 7 tall (box 7x7 at x,y).
+static void drawArrow(M5Canvas& c, int x, int y, char dir, uint16_t col) {
+  for (int k = 0; k < 4; k++) {
+    const int len = 2 * k + 1;  // 1, 3, 5, 7
+    switch (dir) {
+      case 'u': c.fillRect(x + 3 - k, y + 2 + k, len, 1, col); break;
+      case 'd': c.fillRect(x + 3 - k, y + 5 - k, len, 1, col); break;
+      case 'l': c.fillRect(x + 2 + k, y + 3 - k, 1, len, col); break;
+      default: c.fillRect(x + 5 - k, y + 3 - k, 1, len, col); break;
+    }
+  }
+}
+
 // Large hint bar: the hint string split into tokens; keys get an outlined
 // keycap box, words are plain dim text. All DejaVu9.
 void drawHintLarge(M5Canvas& c, const App& app, const Theme& t) {
@@ -439,7 +453,7 @@ void drawHintLarge(M5Canvas& c, const App& app, const Theme& t) {
   c.setTextDatum(textdatum_t::top_left);
   int y = kLHintTop + 1;
 
-  static const char* kKeys[] = {"1-5", "N", "O", "?", ",", "/", ";", ".", "Enter", "Esc", "fn", "+", "Tab"};
+  static const char* kKeys[] = {"1-5", "N", "O", "?", "Enter", "Esc", "fn", "+", "Tab", "Opt", "f", "i", "n"};
   const char* h = app.hint();
   int x = 4;
   while (*h && x < 236) {
@@ -459,6 +473,32 @@ void drawHintLarge(M5Canvas& c, const App& app, const Theme& t) {
         is_key = true;
         break;
       }
+    }
+    // Arrow keys are drawn as arrows: UpDn, LtRt, Arrows (all four), with an
+    // optional "Fn+" in front.
+    const char* arrows = buf;
+    const char* prefix = "";
+    if (strncmp(buf, "Fn+", 3) == 0) {
+      prefix = "Fn+";
+      arrows = buf + 3;
+    }
+    const char* dirs = strcmp(arrows, "UpDn") == 0     ? "ud"
+                       : strcmp(arrows, "LtRt") == 0   ? "lr"
+                       : strcmp(arrows, "Arrows") == 0 ? "udlr"
+                                                       : nullptr;
+    if (dirs) {
+      const int pw = *prefix ? textW(c, prefix) : 0;
+      const int nd = (int)strlen(dirs);
+      const int aw = nd * 9 - 2;  // 7 px per arrow, 2 px apart
+      const int kw = pw + aw + 8;
+      if (x + kw > 238) break;
+      c.drawRoundRect(x, y, kw, 12, 3, t.text_dim);
+      c.setTextColor(t.bar_text);
+      if (*prefix) drawText(c, prefix, x + 4, y + 1);
+      int ax = x + 4 + pw;
+      for (int d = 0; d < nd; d++, ax += 9) drawArrow(c, ax, y + 2, dirs[d], t.bar_text);
+      x += kw + 3;
+      continue;
     }
     if (is_key) {
       int tw = textW(c, buf);

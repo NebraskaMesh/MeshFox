@@ -28,7 +28,7 @@ The arrow keys are the four keys marked with arrows: `;` up, `.` down, `,` left,
 | `1` to `5` | Jump to a tab | Type the digit |
 | Tab | Next tab | Complete an `@name` |
 | Enter | Open / select | Send |
-| `` ` `` (Esc) | Back | Leave (the draft is kept) |
+| Esc (the `` ` `` key) | Back | Leave (the draft is kept) |
 | `n` | New (channel, contact) | |
 | `o` | Options for the highlighted chat | |
 | `?` | Help for this screen | |

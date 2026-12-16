@@ -16,6 +16,8 @@
 #include <esp_system.h>
 #include <core/tz.h>
 #include <gps/nmea.h>
+#include <gps/cas.h>
+#include <core/power.h>
 #include <input/keymap.h>
 #include <input/key_tracker.h>
 #include <model/channels.h>
@@ -291,6 +293,48 @@ static constexpr uint32_t kGpsBaud = 115200;
 static cm::gps::NmeaParser g_gps;
 static cm::gps::Fix g_gps_fix;
 static uint32_t nowMs() { return millis(); }
+
+// --- Battery saving (NVS "cardmesh"/"gps_mode" + "scr_off") ------------------
+// cm::power::Manager decides screen brightness and whether the GPS should be
+// awake. The AT6668 has no power pin and no wake command: $PCAS12,<s> puts it
+// in standby for s seconds, after which it wakes by itself. We use short 60 s
+// chunks and send it back to sleep whenever it speaks while it should be off,
+// so opening the GPS tab wakes it within a minute.
+static cm::power::Manager g_power;
+static cm::power::Settings g_power_set = cm::power::defaults();
+static uint8_t g_full_bright = 128;  // read from the display at boot
+static uint32_t g_last_key_ms = 0;
+static constexpr const char* kGpsStandby = "PCAS12,60";
+static constexpr const char* kGpsOnlyGgaRmc = "PCAS03,1,0,0,0,1,0,0,0,0,0,,,0,0";
+
+static void gpsSend(const char* body) {
+  char line[64];
+  if (!cm::gps::buildSentence(body, line, sizeof(line))) return;
+  Serial1.print(line);
+  Serial1.print("\r\n");
+}
+
+static void loadPower() {
+  Preferences p;
+  if (p.begin("cardmesh", true)) {
+    g_power_set.gps_mode = p.getUChar("gps_mode", cm::power::GpsPowerSave);
+    g_power_set.screen_off_min = p.getUChar("scr_off", 10);
+    p.end();
+  }
+  if (g_power_set.gps_mode > cm::power::GpsOff) g_power_set.gps_mode = cm::power::GpsPowerSave;
+  const uint8_t m = g_power_set.screen_off_min;
+  if (m != 0 && m != 1 && m != 2 && m != 5 && m != 10) g_power_set.screen_off_min = 10;
+  g_power.setSettings(g_power_set);
+}
+
+static void savePower() {
+  g_power.setSettings(g_power_set);
+  Preferences p;
+  if (!p.begin("cardmesh", false)) return;
+  p.putUChar("gps_mode", g_power_set.gps_mode);
+  p.putUChar("scr_off", g_power_set.screen_off_min);
+  p.end();
+}
 static cm::proto::CompanionClient client(lb_link, g_store, nowMs);
 
 // Routes an App send to the client: channel text by index, direct text by
@@ -578,6 +622,12 @@ void setup() {
   loadTransmit();
   loadPet();
   app.setPet(&g_pet, petChanged);
+  loadPower();
+  app.setPower(&g_power_set, savePower);
+  {
+    const uint8_t b = M5Cardputer.Display.getBrightness();
+    if (b > 0) g_full_bright = b;
+  }
   app.setTransmitOn(g_tx_saved);
   loadFavs();
   app.setWizardDone(saveSetupDone);
@@ -603,6 +653,7 @@ void setup() {
       app.setContactActions(&g_contact_actions);
     }
     Serial1.begin(kGpsBaud, SERIAL_8N1, kGpsRx, kGpsTx);
+    gpsSend(kGpsOnlyGgaRmc);  // only the sentences we parse: less UART work
     app.setGps(&g_gps_fix, &g_gps_actions);
   }
 
@@ -618,6 +669,13 @@ void setup() {
     app.showStatus(strings::status_restarted_crash);
   else if (why == ESP_RST_BROWNOUT)
     app.showStatus(strings::status_restarted_power);
+
+  // Power saving: Wi-Fi is never started (WiFi.h is not linked on purpose,
+  // it costs ~400 KB flash), Bluetooth is stopped, and the CPU runs at
+  // 80 MHz - enough for LoRa + this UI.
+  btStop();
+  setCpuFrequencyMhz(80);
+  Serial.printf("[boot] cpu %d MHz\n", getCpuFrequencyMhz());
 }
 
 // Each NEW key press -> one input::KeyEvent -> App::handleKey. Keys are
@@ -658,6 +716,10 @@ static void poll_keys() {
         key.ch = (char)((ks.ctrl || ks.shift || kb.capslocked()) ? kv.value_second : kv.value_first);
         break;
     }
+    // The first key on a dark screen only switches it back on.
+    const bool was_off = g_power.brightness() == cm::power::ScreenOff;
+    g_last_key_ms = millis();
+    if (was_off) continue;
     app.handleKey(key);  // ESC is not reported by the driver; ` is Back
   }
 }
@@ -711,13 +773,52 @@ void loop() {
     }
   }
 
-  // GPS: feed whatever bytes arrived; refresh the GPS tab about once a second
-  // while it has new data (the tab reads g_gps_fix when it rebuilds).
-  while (Serial1.available() > 0) g_gps.feed((char)Serial1.read());
+  // GPS: while it should be awake, feed its bytes to the parser. While power
+  // save (or Off) wants it asleep, bytes mean a standby chunk ended: drop them
+  // and send it back to standby (at most once a second).
+  const bool gps_on = g_power.gpsOn();
+  static bool gps_was_on = true;
+  static uint32_t next_standby = 0;
+  if (gps_on != gps_was_on) {
+    gps_was_on = gps_on;
+    if (!gps_on) {
+      gpsSend(kGpsStandby);
+      next_standby = millis() + 1000;
+    }
+  }
+  if (gps_on) {
+    while (Serial1.available() > 0) g_gps.feed((char)Serial1.read());
+  } else {
+    bool heard = false;
+    while (Serial1.available() > 0) {
+      Serial1.read();
+      heard = true;
+    }
+    if (heard && (int32_t)(millis() - next_standby) >= 0) {
+      gpsSend(kGpsStandby);
+      next_standby = millis() + 1000;
+    }
+  }
+  const bool gps_sleeping = !gps_on && g_power_set.gps_mode == cm::power::GpsPowerSave;
+  if (gps_sleeping != app.gpsSleeping()) {
+    app.setGpsSleeping(gps_sleeping);
+    if (app.tab() == 3) app.refresh();
+  }
+  // A fix counts for the early switch-off only while sentences keep arriving.
+  static uint32_t last_sentence_count = 0;
+  static uint32_t last_sentence_ms = 0;
+  if (g_gps.sentences() != last_sentence_count) {
+    last_sentence_count = g_gps.sentences();
+    last_sentence_ms = millis();
+  }
+  const bool gps_fix_ok = gps_on && g_gps.fix().valid && g_gps.fix().unix_time > 1704067200u &&
+                          (millis() - last_sentence_ms) < 3000;
+  // Refresh the GPS tab every 2 s while it has new data (the tab reads
+  // g_gps_fix when it rebuilds); the zone and clock checks ride along.
   static uint32_t next_gps_ui = 0;
   static uint32_t last_sentences = 0;
   if ((int32_t)(millis() - next_gps_ui) >= 0) {
-    next_gps_ui = millis() + 1000;
+    next_gps_ui = millis() + 2000;
     if (g_gps.sentences() != last_sentences) {
       last_sentences = g_gps.sentences();
       g_gps_fix = g_gps.fix();
@@ -772,6 +873,7 @@ void loop() {
     app.refresh();  // lets the App look at the new messages for mentions
     incoming_tune = true;
   }
+  const bool new_message = incoming_tune;  // before a mention tune clears it
   switch (app.takeSound()) {
     case cm::ui::Sound::Select: playTune(kTuneSelect, 1); break;
     case cm::ui::Sound::Send: playTune(kTuneSend, 2); break;
@@ -785,12 +887,30 @@ void loop() {
   if (incoming_tune) playTune(kTuneReceive, 2);
   pumpSound();
 
+  // Battery saving: full for 30 s after a key, then dim, then off (Setup).
+  // The GPS tab or radar keeps the GPS awake while it is on screen.
+  uint32_t now = millis();
+  const bool gps_screen = app.tab() == 3 && !app.inFox() && !app.foxIdle() &&
+                          g_power.brightness() != cm::power::ScreenOff;
+  g_power.tick(now, g_last_key_ms, gps_screen, gps_fix_ok, new_message);
+  const uint8_t level = g_power.brightness();
+  static uint8_t applied_level = 255;
+  static bool force_draw = false;
+  if (level != applied_level) {
+    if (applied_level == cm::power::ScreenOff) force_draw = true;  // the canvas is stale
+    applied_level = level;
+    uint8_t dim = g_full_bright / 4;
+    if (dim < 8) dim = 8;
+    M5Cardputer.Display.setBrightness(level == cm::power::ScreenFull ? g_full_bright
+                                      : level == cm::power::ScreenDim ? dim
+                                                                      : 0);
+  }
+
   // Redraw when the UI or the store changed, or every 500 ms for the cursor
-  // blink; at most every 50 ms.
+  // blink; at most every 50 ms. Nothing is drawn while the screen is off.
   static uint32_t last_draw = 0;
   static uint32_t next_blink = 0;
   static uint32_t last_counter = 0;
-  uint32_t now = millis();
   if (g_store.change_counter != last_counter) {  // new contacts/channels/messages
     last_counter = g_store.change_counter;
     app.refresh();
@@ -802,8 +922,16 @@ void loop() {
     next_op_poll = now + 250;
     app.refresh();
   }
-  bool need = app.dirty();
-  if ((int32_t)(now - next_blink) >= 0) {
+  if (level == cm::power::ScreenOff) {
+    // Nothing to draw. With no pending op, yield 5 ms so the idle task can
+    // run; the mesh loop above still runs every iteration, so radio packets
+    // (interrupt-flag driven) are not missed.
+    if (!app.waiting()) delay(5);
+    return;
+  }
+  bool need = app.dirty() || force_draw;
+  force_draw = false;
+  if ((int32_t)(now - next_blink) >= 0 && (level == cm::power::ScreenFull || app.animating())) {
     need = true;
     next_blink = now + (app.animating() ? 250 : 500);  // the fox moves at 4 frames/s
   }

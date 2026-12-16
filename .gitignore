@@ -3,3 +3,4 @@
 *.bin
 !docs/**/*.bin
 release/
+AGENTS.md

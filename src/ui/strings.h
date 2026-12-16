@@ -9,7 +9,7 @@ constexpr const char* app_title = "MeshFox";
 constexpr const char* splash_name_1 = "Mesh";
 constexpr const char* splash_name_2 = "Fox";
 constexpr const char* splash_tagline = "MeshCore for Cardputer";
-constexpr const char* splash_version = "v0.9.0";
+constexpr const char* splash_version = "v0.10.0-beta3";
 constexpr const char* splash_starting = "Starting radio...";
 constexpr const char* splash_ready = "Ready";
 constexpr const char* splash_no_radio = "No LoRa Cap found";
@@ -81,18 +81,18 @@ constexpr const char* not_available = "Not available yet";
 
 // --- Phase 1: hint bar (one line, 240 px wide) ---------------------------------
 constexpr const char* hint_list = "1-5 Tabs  N New  O Options  ? Help";
-constexpr const char* hint_soon = ", / Tabs  ? Help";
-constexpr const char* hint_setup = "; . Move  Enter Change  ? Help";
-constexpr const char* hint_chat_list = "Enter Send  Opt Emoji  ` Leave";
+constexpr const char* hint_soon = "LtRt Tabs  ? Help";
+constexpr const char* hint_setup = "UpDn Move  Enter Change  ? Help";
+constexpr const char* hint_chat_list = "Enter Send  Opt Emoji  Esc Leave";
 constexpr const char* hint_mention_fmt = "Tab @%s  Enter Send";
 constexpr const char* hint_chat_view = "Type to write  Enter Send  Esc Leave";
 
 // --- Phase 1: help overlay (screen-specific, one line each) --------------------
-constexpr const char* help_chats = ", / : left / right tab (or Tab)\nn: new channel    o: channel options\n; . : move up / down\nfn + ; . : page up / down\nEnter: open the chat\n` : back    ? : close help";
-constexpr const char* help_soon = "This tab is not built yet.\n, / : tabs    ? : close help";
-constexpr const char* help_setup = "; . : pick a setting\nEnter : change it\nTransmit: Enter twice to allow sending\nRadio changes ask first\n, / : left / right tab";
-constexpr const char* help_chat_typing = "Letters type a message.\nEnter: send    Del: erase\nOpt: emoji and @mentions\n` : leave chat (draft kept)\nSending needs Transmit ON in Setup";
-constexpr const char* help_chat_view = "Any letter starts a message.\nfn + ; . : scroll\n` : leave the chat\nSending needs Transmit ON in Setup";
+constexpr const char* help_chats = "Left/Right: change tab (or Tab)\nn: new channel    o: channel options\nUp/Down: move\nFn + Up/Down: page up / down\nEnter: open the chat\nEsc: back    ?: close help";
+constexpr const char* help_soon = "This tab is not built yet.\nLeft/Right: tabs    ?: close help";
+constexpr const char* help_setup = "Up/Down: pick a setting\nEnter: change it\nTransmit: Enter twice to allow sending\nRadio changes ask first\nLeft/Right: change tab";
+constexpr const char* help_chat_typing = "Letters type a message.\nEnter: send    Del: erase\nOpt: emoji and @mentions\nEsc: leave chat (draft kept)\nSending needs Transmit ON in Setup";
+constexpr const char* help_chat_view = "Any letter starts a message.\nFn + Up/Down: scroll\nEsc: leave the chat\nSending needs Transmit ON in Setup";
 
 // --- Phase 2b: channel management ------------------------------------------------
 constexpr const char* menu_new_channel = "New channel";
@@ -117,11 +117,11 @@ constexpr const char* options_channels_only = "Options are for channels";
 constexpr const char* confirm_leave_fmt = "Leave %s? Enter = yes, Esc = no";
 
 // Overlay hint bar (one line) and help overlay (may span lines).
-constexpr const char* hint_menu = "; . Move  Enter Pick  Esc Close";
+constexpr const char* hint_menu = "UpDn Move  Enter Pick  Esc Close";
 constexpr const char* hint_input = "Enter OK  Esc Cancel";
 constexpr const char* hint_confirm = "Enter Yes  Esc No";
 constexpr const char* hint_share = "Scan with the MeshCore app  Esc Back";
-constexpr const char* help_menu = "; . : move    Enter : pick\nEsc : close the menu";
+constexpr const char* help_menu = "Up/Down: move    Enter: pick\nEsc: close the menu";
 constexpr const char* help_input = "Type the name or link.\nEnter : OK    Esc : cancel";
 constexpr const char* help_confirm = "Enter : yes    Esc : no";
 constexpr const char* help_share = "Open this link in the MeshCore app.\nEsc : back";
@@ -215,10 +215,10 @@ constexpr const char* prompt_login = "Password (blank = guest)";
 constexpr const char* prompt_command = "Command for the repeater";
 constexpr const char* console_empty = "Type a command and press Enter.\nTry: ver, clock, neighbors,\nget radio, set name ..., help";
 constexpr const char* console_wait = "...";
-constexpr const char* hint_console = "Enter Send  Fn+;. Scroll  ` Back";
-constexpr const char* help_console = "Repeater command line.\nType a command, Enter sends it.\nReplies appear below it.\nFn+; Fn+. : scroll the log\n` : back to the repeater page";
-constexpr const char* hint_rpt_page = "; . Move  Enter Use  ` Back";
-constexpr const char* help_rpt_page = "Log in: blank password = guest.\nAdmin can send commands (ver,\nclock, neighbors, set ...).\nGet status: battery, traffic.\n` : back to list   ? : close";
+constexpr const char* hint_console = "Enter Send  Fn+UpDn Scroll  Esc Back";
+constexpr const char* help_console = "Repeater command line.\nType a command, Enter sends it.\nReplies appear below it.\nFn + Up/Down: scroll the log\nEsc: back to the repeater page";
+constexpr const char* hint_rpt_page = "UpDn Move  Enter Use  Esc Back";
+constexpr const char* help_rpt_page = "Log in: blank password = guest.\nAdmin can send commands (ver,\nclock, neighbors, set ...).\nGet status: battery, traffic.\nEsc: back to list   ?: close";
 // --- Repeaters tab -------------------------------------------------------------
 constexpr const char* rpt_none = "No repeaters heard yet";
 constexpr const char* rpt_direct = "Direct (0 hops)";
@@ -226,8 +226,8 @@ constexpr const char* rpt_hops_fmt = "%u hops away";
 constexpr const char* rpt_one_hop = "1 hop away";
 constexpr const char* rpt_no_path = "Route unknown (flood)";
 constexpr const char* rpt_later = "Repeater login comes next";
-constexpr const char* hint_repeaters = "; . Move  Enter Open  ? Help";
-constexpr const char* help_repeaters = "Repeaters your radio has heard,\nnewest first, with hop count.\nEnter: log in, status, commands.\n, / : tabs    ? : close help";
+constexpr const char* hint_repeaters = "UpDn Move  Enter Open  ? Help";
+constexpr const char* help_repeaters = "Repeaters your radio has heard,\nnewest first, with hop count.\nEnter: log in, status, commands.\nLeft/Right: tabs    ?: close help";
 // --- Contacts tab ----------------------------------------------------------------
 constexpr const char* contacts_none = "No contacts yet";
 constexpr const char* contacts_none_filter = "None of this type";
@@ -283,17 +283,17 @@ constexpr const char* cl_count_fmt = "%u of %u contacts";
 constexpr const char* cl_count_hint = "Favorites are never overwritten";
 constexpr const char* heard_none = "Nothing heard yet";
 constexpr const char* heard_add_hint = "Enter: add to contacts";
-constexpr const char* hint_heard = "; . Move  Enter Add  ` Back";
+constexpr const char* hint_heard = "UpDn Move  Enter Add  Esc Back";
 constexpr const char* manual_add_auto = "Automatic";
 constexpr const char* manual_add_manual = "Manual";
 constexpr const char* hint_contacts = "Enter Open  f Filter  n Add";
-constexpr const char* hint_contact_page = "; . Move  Enter Use  ` Back";
+constexpr const char* hint_contact_page = "UpDn Move  Enter Use  Esc Back";
 constexpr const char* help_contacts = "Favorites (star) first, then\nmost recently heard.\nEnter: contact page  f: filter\nn: add from link / my QR code\nList size and auto-add: Setup";
-constexpr const char* help_contact_page = "Message, favorite, share by QR\nor nearby, reset its route, or\nremove it.  ` : back to the list";
+constexpr const char* help_contact_page = "Message, favorite, share by QR\nor nearby, reset its route, or\nremove it.  Esc: back to the list";
 // --- First-run setup wizard -----------------------------------------------------
 constexpr const char* wiz_header = "MeshFox setup";
 constexpr const char* wiz_welcome_title = "Welcome to MeshFox";
-constexpr const char* wiz_welcome_body = "Let's get your radio ready.\nIt takes about a minute.\n\nEnter: next     ` : back";
+constexpr const char* wiz_welcome_body = "Let's get your radio ready.\nIt takes about a minute.\n\nEnter: next     Esc: back";
 constexpr const char* wiz_name_title = "Your node name";
 constexpr const char* wiz_name_body = "Others see this name in chats\nand on the map. Type it, then\npress Enter.";
 constexpr const char* wiz_radio_title = "Radio settings";
@@ -309,23 +309,23 @@ constexpr const char* wiz_tx_body = "MeshFox starts with Transmit OFF\nso nothin
 constexpr const char* wiz_tx_on = "Turn Transmit ON";
 constexpr const char* wiz_tx_off = "Leave it OFF for now";
 constexpr const char* wiz_keys_title = "Getting around";
-constexpr const char* wiz_keys_body = "; . , /  are the arrow keys.\n1-5 jump to a tab.\nEnter opens,  `  goes back.\n?  shows help on any screen.";
+constexpr const char* wiz_keys_body = "The arrow keys move around.\n1-5 jump to a tab.\nEnter opens, Esc goes back.\n?  shows help on any screen.";
 constexpr const char* wiz_chats_title = "Chatting";
 constexpr const char* wiz_chats_body = "Open a chat and just type;\nEnter sends.  Opt adds emoji\nand @mentions.  N on Chats\nadds or joins a channel.";
 constexpr const char* wiz_more_title = "Around the tabs";
 constexpr const char* wiz_more_body = "Repeaters: log in, status,\ncommands.  GPS: position,\nclock and Radar.  Setup: radio,\nthemes, sound, time.";
 constexpr const char* wiz_done_title = "You're all set!";
 constexpr const char* wiz_done_body = "Change anything later in the\nSetup tab (5), where you can\nalso run this setup again.\n\nPress Enter to start.";
-constexpr const char* hint_wizard = "Enter Next  ; . Choose  ` Back";
-constexpr const char* hint_wizard_name = "Type a name  Enter Next  ` Back";
+constexpr const char* hint_wizard = "Enter Next  UpDn Choose  Esc Back";
+constexpr const char* hint_wizard_name = "Type a name  Enter Next  Esc Back";
 constexpr const char* row_rerun_setup = "Run setup again";
 constexpr const char* status_need_name = "Type a name first";
 // --- Emoji picker and mentions -------------------------------------------------
 constexpr const char* emoji_recent = "Recent";
 constexpr const char* status_text_full = "Text is full";
 constexpr const char* fox_title = "MeshFox";
-constexpr const char* hint_fox = "Enter Pat  f Feed  i Stats  ` Back";
-constexpr const char* hint_fox_nofood = "Enter Pat  i Stats  ` Back";
+constexpr const char* hint_fox = "Enter Pat  f Feed  i Stats  Esc Back";
+constexpr const char* hint_fox_nofood = "Enter Pat  i Stats  Esc Back";
 constexpr const char* hint_fox_idle = "Any key to wake";
 constexpr const char* help_fox = "Your MeshFox grows when you use\nthe mesh: messages, contacts,\nadverts, repeater logins.\nEnter: pat  f: feed  i: stats\nFood on/off: Setup";
 constexpr const char* fox_full = "Not hungry right now";
@@ -333,6 +333,16 @@ constexpr const char* fox_food_off = "Food is off (Setup)";
 constexpr const char* fox_patted = "Purr...";
 constexpr const char* fox_fed = "Yum!";
 constexpr const char* label_fox_food = "Fox food:";
+// Battery saving (Setup rows and the GPS tab).
+constexpr const char* label_gps_power = "GPS power:";
+constexpr const char* gps_mode_always = "Always on";
+constexpr const char* gps_mode_save = "Power save";
+constexpr const char* gps_mode_off = "Off";
+constexpr const char* label_screen_off = "Screen off:";
+constexpr const char* screen_off_fmt = "%u min";
+constexpr const char* screen_off_never = "Never";
+constexpr const char* gps_off_setup = "GPS off (Setup)";
+constexpr const char* gps_sleeping = "GPS sleeping - saving power";
 constexpr const char* fox_lvl_fmt = "Level %d";
 constexpr const char* fox_xp_fmt = "XP %lu/%lu";
 constexpr const char* fox_xp_max_fmt = "XP %lu (max)";
@@ -353,8 +363,8 @@ constexpr const char* radar_filter_names[] = {"All", "Repeaters", "Companions", 
 constexpr const char* radar_auto = "auto";
 constexpr const char* radar_src_gps = "GPS";
 constexpr const char* radar_src_advert = "advert pos";
-constexpr const char* hint_radar = "; . Pick  , / Zoom  f Filter  ` Back";
-constexpr const char* help_radar = "North is up. You are the center.\n; . : pick a node (nearest first)\n, / : zoom in / out   a : auto zoom\nf : filter   Enter : open the node\n` : back";
+constexpr const char* hint_radar = "UpDn Pick  LtRt Zoom  f Filter  Esc Back";
+constexpr const char* help_radar = "North is up. You are the center.\nUp/Down: pick a node (nearest first)\nLeft/Right: zoom in / out   a: auto\nf: filter   Enter: open the node\nEsc: back";
 constexpr const char* type_repeater = "Repeater";
 constexpr const char* type_companion = "Companion";
 constexpr const char* type_room = "Room";
@@ -374,14 +384,14 @@ constexpr const char* gps_set_clock = "Set clock from GPS";
 constexpr const char* gps_use_position = "Advertise this position";
 constexpr const char* gps_need_time = "No GPS time yet - wait for a fix";
 constexpr const char* gps_need_fix = "No GPS fix yet - go outside";
-constexpr const char* hint_gps = "; . Move  Enter Use  ? Help";
+constexpr const char* hint_gps = "UpDn Move  Enter Use  ? Help";
 constexpr const char* help_gps = "Shows the Cap's GPS.\nRadar: nodes around you\nSet clock: fixes message times\nAdvertise position: your adverts\ncarry this location";
 constexpr const char* label_text_size = "Text:";
 constexpr const char* text_large = "Large";
 constexpr const char* text_compact = "Compact";
 constexpr const char* row_edit_colors = "Edit custom colors";
 constexpr const char* theme_custom_name = "Custom";
-constexpr const char* hint_color_edit = "; . Color role  , / Change  Esc Done";
-constexpr const char* help_color_edit = "; . : pick what to color\n, / : step through 16 colors\nThe Custom theme is used\nwhile you edit\nEsc : done (saved)";
+constexpr const char* hint_color_edit = "UpDn Color role  LtRt Change  Esc Done";
+constexpr const char* help_color_edit = "Up/Down: pick what to color\nLeft/Right: step through 16 colors\nThe Custom theme is used\nwhile you edit\nEsc: done (saved)";
 
 }  // namespace strings

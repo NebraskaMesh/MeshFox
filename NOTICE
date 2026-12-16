@@ -1,0 +1,10 @@
+MeshFox
+Copyright (c) 2026 MeshFox contributors (MIT, see LICENSE)
+
+Third-party material included in this repository:
+
+- Emoji bitmaps in src/ui/emoji_data.cpp are converted from Twemoji
+  (https://github.com/jdecked/twemoji), Copyright Twitter, Inc. and other
+  contributors, licensed CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+- MeshCore (https://github.com/meshcore-dev/MeshCore) is downloaded at build
+  time and is MIT licensed.
