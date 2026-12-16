@@ -30,7 +30,7 @@ jobs:
       - name: Native tests
         run: pio test -e native
       - name: Build firmware
-        run: pio run -e cardmesh
+        run: pio run -e meshfox
       - name: Make release files
         run: python tools/make_release.py
       - uses: actions/upload-artifact@v4
