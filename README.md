@@ -7,7 +7,7 @@ MeshFox is a standalone [MeshCore](https://github.com/meshcore-dev/MeshCore) fir
 itself, so you can chat over the mesh without a phone. The interface is built for the keyboard and
 the small screen: the same keys work everywhere, every screen has a hint bar, and `?` shows help.
 
-> Status: **beta** (v0.9.0). Daily use works; please report bugs in the Issues tab.
+> Status: **beta** (v0.10.0). Daily use works; please report bugs in the Issues tab.
 
 ## Features
 
@@ -23,6 +23,8 @@ the small screen: the same keys work everywhere, every screen has a hint bar, an
 - **GPS** (Cap LoRa-1262): position, satellites, set the clock from GPS, advertise your position,
   automatic time zone (North America), and a **radar** that shows nearby nodes around you.
 - **Messaging extras**: emoji (Twemoji) picker, `@mentions` with highlighting and Tab completion.
+- **MeshFox companion**: a little fox pet (press `0`) that grows as you use the mesh.
+- **Battery saving**: screen dim/off timer, GPS power save mode, lower CPU speed.
 - **Setup**: node name, radio presets, TX power, path hash size (1/2/3 bytes), adverts, a
   Transmit switch, themes (built-in and custom colours), text size, sounds, units, time settings,
   and a first-run setup wizard with a short tutorial.

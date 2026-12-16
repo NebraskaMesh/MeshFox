@@ -19,6 +19,7 @@ It ends with three tutorial pages. You can run it again from **Setup → Run set
 ## Keys
 
 The arrow keys are the four keys marked with arrows: `;` up, `.` down, `,` left, `/` right.
+The hint bar draws them as ▲▼ and ◀▶, and Esc is the `` ` `` key in the top-left corner.
 
 | Key | In lists and menus | While typing |
 |---|---|---|
@@ -29,6 +30,7 @@ The arrow keys are the four keys marked with arrows: `;` up, `.` down, `,` left,
 | Tab | Next tab | Complete an `@name` |
 | Enter | Open / select | Send |
 | Esc (the `` ` `` key) | Back | Leave (the draft is kept) |
+| `0` | Visit the MeshFox companion | Type the digit |
 | `n` | New (channel, contact) | |
 | `o` | Options for the highlighted chat | |
 | `?` | Help for this screen | |
@@ -104,9 +106,32 @@ Shows the Cap's GPS: fix, satellites, position, altitude and UTC time.
 | Auto-add companions / repeaters / rooms / sensors | In Manual mode, which types are still added automatically |
 | Auto-add range | Only add nodes within this many hops (Any, Direct only, up to N hops) |
 | When full | **Stop adding**, or **Overwrite oldest**: replace the contact heard least recently. Favourites are never overwritten |
+| Fox food | Whether the fox gets hungry (On/Off) |
+| GPS power | **Power save** (default): the GPS wakes for up to 90 s, then sleeps about 15 min. **Always on**, or **Off** |
+| Screen off | Turn the screen off after 1, 2, 5 or 10 minutes without a key press (default 10), or Never |
 | Run setup again | The first-run wizard |
 
 The contact list holds 100 contacts, kept in the radio's own flash (no SD card needed).
+
+## MeshFox companion
+
+Press `0` on a main tab to visit your fox. It is a small game, like the Flipper Zero's pet.
+
+- It earns XP when you use the mesh: sending and receiving messages, new contacts, adverts and
+  repeater logins. There are 10 levels.
+- Its mood shows on its face: happy, content, bored, sad, hungry (if *Fox food* is on), sleepy at
+  night, and excited for a few seconds when a message arrives.
+- **Enter** pats it, **f** feeds it, **i** shows its stats, **Esc** goes back.
+- After 5 minutes without a key press the fox appears with a clock and the unread count. Any key
+  brings back the screen you were on.
+
+## Battery saving
+
+- The screen dims 30 seconds after your last key and turns off after the *Screen off* time. The
+  first key on a dark screen only turns it back on. A new message lights it dimly for 10 seconds.
+- With *GPS power: Power save*, the GPS tab says *GPS sleeping* while the GPS rests. Opening the
+  GPS tab or radar wakes it within about a minute and keeps it awake while you look.
+- MeshFox never sends adverts on its own. Use *Setup → Send advert* when you want to be seen.
 
 ## Status bar
 

@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.10.0
+
+**MeshFox companion**
+- A little fox that lives in the firmware, like the Flipper Zero's pet (no AI, just a game).
+  Press `0` on a main tab to visit it.
+- It grows (10 levels) when you use the mesh: messages, new contacts, adverts, repeater logins.
+- Moods: happy, content, bored, sad, hungry, sleepy at night, excited when a message arrives.
+- Enter pats it, `f` feeds it, `i` shows stats. Food can be turned off in Setup (*Fox food*).
+- After 5 minutes without a key press the fox appears with a clock and unread count.
+
+**Battery saving**
+- Screen: full brightness for 30 s after a key, then dim, then off after the *Screen off* time
+  (1, 2, 5, 10 min or Never). A new message lights the screen dimly for 10 s.
+  The first key on a dark screen only turns it back on. Nothing is drawn while it is off.
+- GPS: *GPS power* in Setup: *Power save* (default: on for up to 90 s, or until it has a fix and
+  the time, then asleep for about 15 min), *Always on* or *Off*. The GPS tab and radar keep it awake.
+  The GPS only sends the two sentences MeshFox reads.
+- CPU at 80 MHz, Bluetooth off, the GPS tab refreshes every 2 s, no cursor redraws while dim.
+
+**Easier to read**
+- Hint bars show Esc and arrow keys (▲▼ ◀▶) as keys instead of `` ` `` `;` `.` `,` `/`;
+  help pages say Up/Down, Left/Right and Esc.
+- Opt, Esc and other key names are drawn as keys in every hint bar.
+
+**Other**
+- No adverts are ever sent automatically; only *Setup → Send advert* sends one.
+- LICENSE is the plain MIT text; third-party credits moved to NOTICE.
+
 ## v0.9.0 (first public release)
 
 First public beta of MeshFox for the M5Stack Cardputer-Adv with the Cap LoRa-1262.
