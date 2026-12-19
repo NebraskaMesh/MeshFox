@@ -25,6 +25,7 @@ void test_plug_and_unplug_steps(void) {
   uint32_t t = 0;
   run(d, &t, 20, 3900);
   TEST_ASSERT_EQUAL(ChargeDetector::Charging, run(d, &t, 10, 3990));   // +90 mV step
+  TEST_ASSERT_EQUAL_INT(90, d.recentStep());
   TEST_ASSERT_EQUAL(ChargeDetector::Charging, run(d, &t, 60, 4000));
   TEST_ASSERT_EQUAL(ChargeDetector::OnBattery, run(d, &t, 10, 3920));  // -80 mV step
 }

@@ -2234,6 +2234,19 @@ void test_setup_power_rows_cycle(void) {
   TEST_ASSERT_EQUAL_INT(5, s_power_saves);
 }
 
+void test_setup_battery_line(void) {
+  Store store;
+  fillStore(store);
+  App app(store, fakeSend);
+  app.handleKey(plain('5'));
+  TEST_ASSERT_EQUAL_UINT(999, findPrefix(app, strings::label_battery));  // not measured yet
+  app.setBattery(3982, 45, 1);
+  app.refresh();
+  const size_t i = findPrefix(app, strings::label_battery);
+  TEST_ASSERT_TRUE(i != 999);
+  TEST_ASSERT_EQUAL_STRING("Battery: 3982mV +45 chg", app.row(i).title);
+}
+
 void test_gps_tab_power_states(void) {
   Store store;
   fillStore(store);
@@ -2345,6 +2358,7 @@ int main(void) {
   RUN_TEST(test_setup_autoadd_rows);
   RUN_TEST(test_setup_power_rows_cycle);
   RUN_TEST(test_gps_tab_power_states);
+  RUN_TEST(test_setup_battery_line);
   RUN_TEST(test_contact_page_actions);
   RUN_TEST(test_add_contact_link_and_my_qr);
   return UNITY_END();

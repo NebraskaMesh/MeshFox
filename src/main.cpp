@@ -1043,7 +1043,10 @@ void loop() {
   if ((int32_t)(now - next_batt) >= 0) {
     next_batt = now + cm::ChargeDetector::kSampleMs;
     const int mv = board.getBattMilliVolts();
-    if (g_charge.feed(mv, now)) {
+    const bool changed = g_charge.feed(mv, now);
+    app.setBattery(mv, g_charge.recentStep(), (uint8_t)g_charge.state());
+    if (app.tab() == 4 && app.mode() == cm::ui::Mode::Normal) app.refresh();  // live Setup line
+    if (changed) {
       force_draw = true;
       Serial.printf("[batt] %d mV: %s\n", mv,
                     g_charge.state() == cm::ChargeDetector::Charging       ? "charging"

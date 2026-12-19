@@ -52,6 +52,8 @@ class ChargeDetector {
       const int now3 = median3(at(0), at(1), at(2));
       const int then3 = median3(at(5), at(6), at(7));
       const int d = now3 - then3;
+      steps_[step_head_] = (int16_t)d;
+      step_head_ = (step_head_ + 1) % kSteps;
       if (d >= kStepMv || d <= -kStepMv) {
         state_ = d > 0 ? Charging : OnBattery;
         resetHistory(now_ms);
@@ -81,9 +83,20 @@ class ChargeDetector {
   }
 
   State state() const { return state_; }
+  // Biggest voltage change (mV, signed) the step rule saw in the last 30 s;
+  // shown in Setup so the thresholds can be checked on real hardware.
+  int recentStep() const {
+    int best = 0;
+    for (int i = 0; i < kSteps; i++)
+      if ((steps_[i] < 0 ? -steps_[i] : steps_[i]) > (best < 0 ? -best : best)) best = steps_[i];
+    return best;
+  }
 
  private:
   static constexpr int kRecent = 8;
+  static constexpr int kSteps = 30;
+  int16_t steps_[kSteps] = {};
+  int step_head_ = 0;
 
   // i = 0 is the newest sample.
   int at(int i) const { return recent_[(head_ - 1 - i + 2 * kRecent) % kRecent]; }

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Setup shows a live battery line ("Battery: 3982mV +45 chg"): the voltage, the biggest jump in the
+  last 30 s and the charging guess, to tune the charging indicator.
+
 ## v0.11.0
 
 - Charging indicator: when the Cardputer is plugged in, a bolt replaces the battery percent and the

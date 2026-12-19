@@ -312,6 +312,13 @@ class App {
   // module asleep right now; the GPS tab says so.
   void setPower(power::Settings* ps, void (*on_change)()) { power_ = ps; power_changed_ = on_change; }
   void setGpsSleeping(bool s) { gps_sleeping_ = s; }
+  // Live battery line in Setup: voltage, the biggest recent jump and the
+  // charging guess (0 battery, 1 charging, 2 USB with the battery off).
+  void setBattery(int mv, int step_mv, uint8_t charge) {
+    batt_mv_ = mv;
+    batt_step_ = step_mv;
+    batt_charge_ = charge;
+  }
   bool gpsSleeping() const { return gps_sleeping_; }
   const DisplaySettings* display() const { return display_; }
   // Custom color editor (Mode::ColorEdit): the role being edited.
@@ -495,6 +502,9 @@ class App {
   power::Settings* power_ = nullptr;
   void (*power_changed_)() = nullptr;
   bool gps_sleeping_ = false;
+  int batt_mv_ = -1;  // -1: not measured yet (no Setup line)
+  int batt_step_ = 0;
+  uint8_t batt_charge_ = 0;
   void (*display_changed_)() = nullptr;
   int edit_role_ = 0;
   Mode mode_ = Mode::Normal;

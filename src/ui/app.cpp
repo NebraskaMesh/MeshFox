@@ -1397,6 +1397,13 @@ void App::buildSetup() {
     snprintf(buf, sizeof(buf), "%s %s", strings::label_screen_off, v);
     copyTrunc(rows[n++].title, sizeof(rows[0].title), buf);
   }
+  if (batt_mv_ >= 0) {  // live, information only: "Battery: 3982mV +45 chg"
+    snprintf(buf, sizeof(buf), "%s %dmV %+d %s", strings::label_battery, batt_mv_, batt_step_,
+             batt_charge_ == 1 ? strings::batt_state_chg
+             : batt_charge_ == 2 ? strings::batt_state_usb
+                                 : strings::batt_state_on);
+    copyTrunc(rows[n++].title, sizeof(rows[0].title), buf);
+  }
   copyTrunc(rows[n++].title, sizeof(rows[0].title), strings::row_rerun_setup);
   for (size_t i = 0; i < n; i++) {
     rows[i].unread = 0;
