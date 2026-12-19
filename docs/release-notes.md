@@ -6,7 +6,7 @@
 - Step-by-step flashing: `docs/FLASHING.md`. How to use it: `docs/USER_GUIDE.md`.
 
 ### New in v0.11.0
-- **Charging indicator**: a lightning bolt and a filling battery while plugged in.
+- **Charging indicator**: a lightning bolt and a filling battery while plugged in. Setup also shows the live battery voltage.
 - **Join with a secret key**: type a channel name and its key, or join straight from a received message that contains a link or key.
 - **Clearer errors** when adding a channel (already have it, no free slot, bad link or key).
 - **Fixes**: GPS clock sync no longer says "radio did not accept"; older 64-digit share links work; screens change quickly again (full CPU speed while the screen is on).

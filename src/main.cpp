@@ -1014,6 +1014,7 @@ void loop() {
     if (applied_level == cm::power::ScreenOff) force_draw = true;  // the canvas is stale
     applied_level = level;
     setCpuFast(level != cm::power::ScreenOff);
+    g_charge.loadChanged();  // not a plug or unplug
     uint8_t dim = g_full_bright / 4;
     if (dim < 8) dim = 8;
     M5Cardputer.Display.setBrightness(level == cm::power::ScreenFull ? g_full_bright

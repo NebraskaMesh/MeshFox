@@ -7,8 +7,10 @@
 //    which also catches a Cardputer that started while already plugged in);
 //  - with the battery switch off, the battery reads near zero while USB keeps
 //    the Cardputer running (no-battery state).
-// Thresholds are first estimates; the serial log prints the voltage so they
-// can be tuned on real hardware. Pure C++, tested natively.
+// Thresholds come from a Cardputer-Adv with a full battery (the smallest case,
+// the charger only trickles): 4146 mV unplugged, +28 mV plugging in, -26 mV
+// unplugging. A lower battery charges harder and jumps more. Setup shows the
+// live voltage and the biggest recent jump to check this. Pure C++, tested natively.
 #pragma once
 #include <stdint.h>
 
@@ -19,10 +21,10 @@ class ChargeDetector {
   enum State : uint8_t { OnBattery = 0, Charging = 1, UsbNoBattery = 2 };
 
   static constexpr uint32_t kSampleMs = 1000;  // one reading a second
-  static constexpr int kStepMv = 60;           // jump between ~2 s and ~7 s ago
+  static constexpr int kStepMv = 18;           // jump between ~2 s and ~7 s ago
   static constexpr int kTrendMin = 10;         // minutes compared by the trend rule
   static constexpr int kTrendUpMv = 20;        // rise over kTrendMin: charging
-  static constexpr int kTrendDownMv = 10;      // fall over kTrendMin: not charging
+  static constexpr int kTrendDownMv = 20;      // fall over kTrendMin: not charging
   static constexpr int kNoBatteryMv = 3000;    // below this: battery switched off
 
   // Call often with the battery voltage; samples at most every kSampleMs.
@@ -83,6 +85,13 @@ class ChargeDetector {
   }
 
   State state() const { return state_; }
+
+  // MeshFox changed its own power draw (screen brightness, CPU speed): the
+  // voltage shifts a little, so start the step comparison afresh.
+  void loadChanged() {
+    n_recent_ = 0;
+    head_ = 0;
+  }
   // Biggest voltage change (mV, signed) the step rule saw in the last 30 s;
   // shown in Setup so the thresholds can be checked on real hardware.
   int recentStep() const {

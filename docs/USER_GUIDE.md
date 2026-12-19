@@ -145,6 +145,9 @@ When the Cardputer is plugged in, a lightning bolt replaces the percent and the 
 loop. The Cardputer-Adv cannot report charging itself, so MeshFox notices it from the battery
 voltage: a few seconds after plugging in, or up to about 10 minutes if it was already plugged in at
 start. With the battery switch off on USB the bar shows "USB" (it is not charging then).
+Setup's last line shows the battery live, for example `Battery: 4146mV +28 chg`: the voltage, the
+biggest jump in the last 30 seconds, and whether MeshFox thinks it is on battery (`batt`),
+charging (`chg`) or on USB with the battery switch off (`USB`).
 
 If MeshFox restarted because of a crash, it says so when it starts. Please report that, ideally
 with the serial log (USB, 115200 baud).

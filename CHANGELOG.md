@@ -1,12 +1,9 @@
 # Changelog
 
-## Unreleased
-
-- Setup shows a live battery line ("Battery: 3982mV +45 chg"): the voltage, the biggest jump in the
-  last 30 s and the charging guess, to tune the charging indicator.
-
 ## v0.11.0
 
+- Setup shows a live battery line ("Battery: 4146mV +28 chg"): the voltage, the biggest jump in the
+  last 30 s and the charging guess.
 - Charging indicator: when the Cardputer is plugged in, a bolt replaces the battery percent and the
   battery icon fills up in a loop. The hardware cannot report charging, so MeshFox works it out
   from the battery voltage (a jump when plugged in, a steady rise while charging). With the
