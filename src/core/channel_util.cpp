@@ -171,6 +171,43 @@ size_t buildShareLink(const char* name, const uint8_t key[CHANNEL_KEY_LEN], cons
   return strlen(out);
 }
 
+static bool isWordChar(char c) {
+  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+}
+
+bool findSecretKey(const char* text, uint8_t out[CHANNEL_KEY_LEN]) {
+  if (!text) return false;
+  const size_t n = strlen(text);
+  for (size_t i = 0; i < n; i++) {
+    if (hexVal(text[i]) < 0 || (i > 0 && isWordChar(text[i - 1]))) continue;  // must start a word
+    char digits[CHANNEL_KEY_LEN * 2 + 1];
+    size_t d = 0, j = i;
+    bool too_long = false;
+    while (j < n) {
+      const char c = text[j];
+      if (hexVal(c) >= 0) {
+        if (d == CHANNEL_KEY_LEN * 2) {
+          too_long = true;
+          break;
+        }
+        digits[d++] = c;
+        j++;
+      } else if ((c == ' ' || c == ':' || c == '-') && d < CHANNEL_KEY_LEN * 2 && j + 1 < n &&
+                 hexVal(text[j + 1]) >= 0) {
+        j++;  // a separator between groups of digits
+      } else {
+        break;
+      }
+    }
+    if (!too_long && d == CHANNEL_KEY_LEN * 2 && (j >= n || !isWordChar(text[j]))) {
+      digits[d] = 0;
+      return fromHex(digits, out, CHANNEL_KEY_LEN);
+    }
+    while (i + 1 < n && isWordChar(text[i + 1])) i++;  // skip the rest of this word
+  }
+  return false;
+}
+
 bool parseShareLink(const char* link, ChannelShare& out) {
   memset(&out, 0, sizeof(out));
   size_t plen = strlen(LINK_PREFIX);
@@ -202,10 +239,10 @@ bool parseShareLink(const char* link, ChannelShare& out) {
         if (vlen == 32) {
           if (!fromHex(hex, out.key, CHANNEL_KEY_LEN)) return false;
         } else {
+          // Older links carry 32 bytes (64 hex). MeshCore channels use only the
+          // first 16 bytes of a secret, so keep those.
           uint8_t full[32];
           if (!fromHex(hex, full, 32)) return false;
-          for (int i = 16; i < 32; i++)
-            if (full[i] != 0) return false;
           memcpy(out.key, full, CHANNEL_KEY_LEN);
         }
         have_key = true;

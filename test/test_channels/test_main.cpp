@@ -260,8 +260,8 @@ void test_duplicate_channel_name_rejected(void) {
   g_store.upsertChannel(ci);
 
   size_t before = link.sentCount();
-  TEST_ASSERT_EQUAL_INT(-1, addPrivateChannel(g_store, client, "DupChan", testRng));
-  TEST_ASSERT_EQUAL_INT(-1, joinHashtag(g_store, client, "DupChan"));  // '#' ignored
+  TEST_ASSERT_EQUAL_INT(kAddDuplicate, addPrivateChannel(g_store, client, "DupChan", testRng));
+  TEST_ASSERT_EQUAL_INT(kAddDuplicate, joinHashtag(g_store, client, "DupChan"));  // '#' ignored
   TEST_ASSERT_EQUAL_UINT(before, link.sentCount());  // nothing was queued
 }
 
@@ -310,11 +310,11 @@ void test_join_from_link_round_trips_share_link(void) {
   snprintf(text, sizeof(text), "hey Alice, join us: %s", buf);
 
   // Joining a channel we already have is refused (same name and key).
-  TEST_ASSERT_EQUAL_INT(-1, joinFromLink(g_store, client, text));
+  TEST_ASSERT_EQUAL_INT(kAddDuplicate, joinFromLink(g_store, client, text));
   // A link for the same key under a different name is refused too.
   char renamed[160];
   TEST_ASSERT_TRUE(buildShareLink("Other", key, "", renamed, sizeof(renamed)) > 0);
-  TEST_ASSERT_EQUAL_INT(-1, joinFromLink(g_store, client, renamed));
+  TEST_ASSERT_EQUAL_INT(kAddDuplicate, joinFromLink(g_store, client, renamed));
   // After leaving it, the link joins again.
   g_store.removeChannel(3);
 
@@ -337,7 +337,7 @@ void test_join_from_link_round_trips_share_link(void) {
   TEST_ASSERT_EQUAL_STRING("LinkChan", g_store.channel(0).name);
 
   // the channel now exists: the same link is a duplicate
-  TEST_ASSERT_EQUAL_INT(-1, joinFromLink(g_store, client, text));
+  TEST_ASSERT_EQUAL_INT(kAddDuplicate, joinFromLink(g_store, client, text));
 }
 
 void test_join_from_link_rejects_bad_links(void) {
@@ -346,13 +346,71 @@ void test_join_from_link_rejects_bad_links(void) {
   connectReady(link, client);
 
   size_t before = link.sentCount();
-  TEST_ASSERT_EQUAL_INT(-1, joinFromLink(g_store, client, "no link in this message"));
-  TEST_ASSERT_EQUAL_INT(-1, joinFromLink(g_store, client, "meshcore://channel/add?name=x"));
-  TEST_ASSERT_EQUAL_INT(-1, joinFromLink(g_store, client, NULL));
+  TEST_ASSERT_EQUAL_INT(kAddBad, joinFromLink(g_store, client, "no link in this message"));
+  TEST_ASSERT_EQUAL_INT(kAddBad, joinFromLink(g_store, client, "meshcore://channel/add?name=x"));
+  TEST_ASSERT_EQUAL_INT(kAddBad, joinFromLink(g_store, client, NULL));
   TEST_ASSERT_EQUAL_UINT(before, link.sentCount());
 }
 
+void test_join_from_link_same_name_other_key_and_long_secret(void) {
+  FakeLink link;
+  CompanionClient client(link, g_store, fakeNow);
+  connectReady(link, client);
+  // We already have #test (hashtag key). A private channel also named "test"
+  // is a different channel, so its link joins.
+  ChannelInfo ci = {};
+  ci.idx = 2;
+  snprintf(ci.name, sizeof(ci.name), "#test");
+  hashtagKey("test", ci.secret);
+  g_store.upsertChannel(ci);
+  const char* priv = "meshcore://channel/add?name=test&secret=00112233445566778899aabbccddeeff";
+  TEST_ASSERT_EQUAL_INT(0, joinFromLink(g_store, client, priv));
+  client.loop();
+  static const uint8_t ok[] = { RESP_CODE_OK };
+  link.push(ok, 1);
+  client.loop();
+  TEST_ASSERT_TRUE(g_store.channel(0).used);
+
+  // Older link with a 64-hex (32-byte) secret: the first 16 bytes are the key.
+  const char* longer =
+      "meshcore://?name=Old&secret=0123456789abcdeffedcba9876543210a1a2a3a4a5a6a7a8a9aaabacadaeafb0";
+  ChannelShare sh;
+  TEST_ASSERT_TRUE(parseShareLink(longer, sh));
+  static const uint8_t want[16] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,
+                                   0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10};
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(want, sh.key, 16);
+  TEST_ASSERT_EQUAL_STRING("Old", sh.name);
+}
+
 // ---------------------------------------------------------------------------
+
+void test_find_secret_key_and_join_with_key(void) {
+  static const uint8_t want[16] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,
+                                   0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10};
+  uint8_t k[16];
+  TEST_ASSERT_TRUE(findSecretKey("key: 0123456789abcdefFEDCBA9876543210.", k));
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(want, k, 16);
+  TEST_ASSERT_TRUE(findSecretKey("0123 4567 89ab cdef fedc ba98 7654 3210", k));
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(want, k, 16);
+  TEST_ASSERT_TRUE(findSecretKey("01:23:45:67:89:ab:cd:ef:fe:dc:ba:98:76:54:32:10", k));
+  TEST_ASSERT_FALSE(findSecretKey("0123456789abcdef", k));                     // too short
+  TEST_ASSERT_FALSE(findSecretKey("0123456789abcdeffedcba98765432100", k));    // 33 digits
+  TEST_ASSERT_FALSE(findSecretKey("x0123456789abcdeffedcba9876543210", k));    // inside a word
+  TEST_ASSERT_FALSE(findSecretKey("a bad cafe face, see me", k));
+  TEST_ASSERT_FALSE(findSecretKey(NULL, k));
+
+  FakeLink link;
+  CompanionClient client(link, g_store, fakeNow);
+  connectReady(link, client);
+  TEST_ASSERT_EQUAL_INT(kAddBad, joinWithKey(g_store, client, "", want));
+  TEST_ASSERT_EQUAL_INT(0, joinWithKey(g_store, client, "Ops", want));
+  client.loop();
+  expectSetChannel(link, 0, "Ops", want);
+  static const uint8_t ok[] = { RESP_CODE_OK };
+  link.push(ok, 1);
+  client.loop();
+  TEST_ASSERT_EQUAL_INT(kAddDuplicate, joinWithKey(g_store, client, "Ops2", want));
+}
 
 int main(void) {
   UNITY_BEGIN();
@@ -364,5 +422,7 @@ int main(void) {
   RUN_TEST(test_join_hashtag_uses_sha256_key);
   RUN_TEST(test_join_from_link_round_trips_share_link);
   RUN_TEST(test_join_from_link_rejects_bad_links);
+  RUN_TEST(test_join_from_link_same_name_other_key_and_long_secret);
+  RUN_TEST(test_find_secret_key_and_join_with_key);
   return UNITY_END();
-}
+}

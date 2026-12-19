@@ -283,6 +283,13 @@ void drawBattery(M5Canvas& c, int x, int y, int pct, uint16_t line, uint16_t fil
   if (iw > 0) c.fillRect(x + 2, y + 4, iw, 5, fill);
 }
 
+// Lightning bolt, 7x10 px with the top at y, drawn row by row so it is crisp.
+void drawBolt(M5Canvas& c, int x, int y, uint16_t col) {
+  static const uint8_t kRows[][2] = {{4, 3}, {3, 3}, {2, 3}, {1, 3}, {0, 7},
+                                     {3, 3}, {2, 3}, {1, 3}, {1, 2}, {0, 2}};
+  for (int r = 0; r < 10; r++) c.fillRect(x + kRows[r][0], y + r, kRows[r][1], 1, col);
+}
+
 // Glyph for a Row icon inside the 14x14 box drawn at (bx, by) by the caller.
 void drawRowIcon(M5Canvas& c, uint8_t icon, int bx, int by, uint16_t col) {
   switch (icon) {
@@ -368,18 +375,34 @@ void drawStatusLarge(M5Canvas& c, const StatusInfo& s, const Theme& t, const cha
   c.fillRect(0, 0, 240, kLBarH, t.bar_bg);
 
   // Battery percent text (rightmost), then icon, signal, clock, envelope.
+  // Plugged in: a bolt instead of the percent, and the battery fills up from
+  // its level to full over and over. Battery switched off on USB: "USB".
   int x = 237;
-  char ptxt[8];
-  snprintf(ptxt, sizeof(ptxt), "%d%%", s.batt_pct);
   c.setFont(g_small);
-  c.setTextDatum(textdatum_t::top_right);
   c.setTextColor(t.bar_text);
-  int pw = (int)c.textWidth(ptxt);
-  c.drawString(ptxt, x, 3);
-  x -= pw + 4;
+  if (s.charge == 1) {
+    drawBolt(c, x - 7, 2, t.warn);
+    x -= 7 + 4;
+    const int frame = (int)((s.now_ms / 400) % 5);  // 0..4, 2 s a cycle
+    const int pct = s.batt_pct + (100 - s.batt_pct) * frame / 4;
+    drawBattery(c, x - 16, 0, pct, t.bar_text, t.ok);
+  } else if (s.charge == 2) {
+    c.setTextDatum(textdatum_t::top_right);
+    const int pw = (int)c.textWidth("USB");
+    c.drawString("USB", x, 3);
+    x -= pw + 4;
+    drawBattery(c, x - 16, 0, 0, t.bar_text, t.ok);
+  } else {
+    char ptxt[8];
+    snprintf(ptxt, sizeof(ptxt), "%d%%", s.batt_pct);
+    c.setTextDatum(textdatum_t::top_right);
+    int pw = (int)c.textWidth(ptxt);
+    c.drawString(ptxt, x, 3);
+    x -= pw + 4;
+    uint16_t bcol = s.batt_pct > 50 ? t.ok : (s.batt_pct > 20 ? t.warn : t.err);
+    drawBattery(c, x - 16, 0, s.batt_pct, t.bar_text, bcol);
+  }
   c.setTextDatum(textdatum_t::top_left);
-  uint16_t bcol = s.batt_pct > 50 ? t.ok : (s.batt_pct > 20 ? t.warn : t.err);
-  drawBattery(c, x - 16, 0, s.batt_pct, t.bar_text, bcol);
   x -= 16 + 6;
 
   int filled = !s.radio_ok ? 0 : (!s.client_ready ? 2 : 4);
@@ -1015,8 +1038,11 @@ constexpr int kBoxX = 16;
 constexpr int kBoxW = 208;
 
 void drawMenu(M5Canvas& c, const App& app, const Theme& t) {
-  size_t count = app.menuCount();
-  if (count > 3) count = 3;
+  // Up to 3 rows show; longer menus scroll with the selection.
+  const size_t total = app.menuCount();
+  size_t count = total > 3 ? 3 : total;
+  const size_t sel_all = app.menuIndex();
+  const size_t first = sel_all >= count ? sel_all - (count - 1) : 0;
   c.setFont(g_big);
   int lh = (int)c.fontHeight() + 3;
   int box_h = 8 + ((int)count + 1) * lh;
@@ -1026,13 +1052,20 @@ void drawMenu(M5Canvas& c, const App& app, const Theme& t) {
   c.setTextDatum(textdatum_t::top_left);
   c.setTextColor(t.accent);
   drawEllipsis(c, app.menuTitle(), kBoxX + 6, kOvTop + 4, kBoxW - 12);
-  size_t sel = app.menuIndex();
   for (size_t i = 0; i < count; i++) {
     int y = kOvTop + 4 + (int)(i + 1) * lh;
-    bool on = i == sel;
+    bool on = first + i == sel_all;
     if (on) c.fillRect(kBoxX + 2, y - 1, kBoxW - 4, lh, t.sel_bg);
     c.setTextColor(on ? t.sel_text : t.text);
-    drawEllipsis(c, app.menuItem(i), kBoxX + 8, y, kBoxW - 16);
+    drawEllipsis(c, app.menuItem(first + i), kBoxX + 8, y, kBoxW - 16);
+  }
+  if (total > count) {  // a small arrow on the side for "more"
+    const int ax = kBoxX + kBoxW - 9;
+    if (first > 0) c.fillTriangle(ax, kOvTop + 4 + lh + 4, ax - 3, kOvTop + 4 + lh + 8, ax + 3, kOvTop + 4 + lh + 8, t.text_dim);
+    if (first + count < total) {
+      const int by = kOvTop + 4 + (int)count * lh + lh - 6;
+      c.fillTriangle(ax, by + 4, ax - 3, by, ax + 3, by, t.text_dim);
+    }
   }
 }
 

@@ -57,10 +57,14 @@ size_t buildShareLink(const char* name, const uint8_t key[CHANNEL_KEY_LEN], cons
                       char* out, size_t out_size);
 
 // Parses meshcore://channel/add?... (and the older meshcore://?name=...&secret=... form).
-// A 64-hex secret is accepted only when its last 16 bytes are zero (16-byte keys zero-padded to 32).
+// A 64-hex secret (older links) is accepted; its first 16 bytes are the channel key.
 bool parseShareLink(const char* link, ChannelShare& out);
 
 // True if `text` (e.g. a received DM) contains a channel share link; `start` receives its offset.
 bool findShareLink(const char* text, size_t* start);
+
+// True if `text` contains a channel secret: exactly 32 hex digits standing on their own,
+// optionally split by single spaces, ':' or '-' ("0a1b2c..." or "0a1b 2c3d ..."). Fills `out`.
+bool findSecretKey(const char* text, uint8_t out[CHANNEL_KEY_LEN]);
 
 }  // namespace cm

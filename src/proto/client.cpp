@@ -379,9 +379,19 @@ void CompanionClient::handleFrame(const uint8_t* f, size_t len) {
         last_op_.result = OpStatus::Result::Ok;
         awaiting_ = NoWait;
       } else if (code == RESP_CODE_ERR) {
-        last_op_.result = OpStatus::Result::Failed;
+        // The engine never moves its clock backwards: it refuses a time
+        // earlier than its own. Within a few seconds that just means the
+        // clock is already right, so count it as done.
+        const uint32_t dev = nowUnix();
+        if (awaiting_ == SetDeviceTimeWait && dev != 0 && cur_op_.unix_secs <= dev &&
+            dev - cur_op_.unix_secs <= kClockSlackSecs) {
+          last_op_.result = OpStatus::Result::Ok;
+        } else {
+          last_op_.result = OpStatus::Result::Failed;
+          setError(awaiting_ == SetDeviceTimeWait ? "radio clock is ahead of that time"
+                                                  : "settings command rejected");
+        }
         awaiting_ = NoWait;
-        setError("settings command rejected");
       }
       break;
 
@@ -1011,4 +1021,4 @@ void CompanionClient::setError(const char* msg) {
 }
 
 }  // namespace proto
-}  // namespace cm
+}  // namespace cm

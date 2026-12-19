@@ -16,6 +16,12 @@
 namespace cm {
 namespace model {
 
+// Why an add/join failed (all negative; a slot index is >= 0).
+constexpr int kAddBad = -1;        // invalid name or not a channel link
+constexpr int kAddDuplicate = -2;  // you already have this channel
+constexpr int kAddFull = -3;       // no free channel slot
+constexpr int kAddBusy = -4;       // the radio command queue is full, or no usable key
+
 // Creates a private channel with a random key in the first free slot.
 // Rejects invalid names and names that already exist. Returns the slot index,
 // or -1 (bad name, duplicate, no free slot, RNG failure, op queue full).
@@ -26,6 +32,12 @@ int addPrivateChannel(Store& store, proto::CompanionClient& client, const char* 
 // the name can read it). Adds a missing '#' to the name. Returns the slot
 // index, or -1 (invalid name, duplicate, no free slot, op queue full).
 int joinHashtag(Store& store, proto::CompanionClient& client, const char* name);
+
+// Joins a channel from its name and 16-byte secret key (shared by hand or in a
+// message). Returns the slot index, or kAddBad (bad name), kAddDuplicate
+// (a channel with this key exists), kAddFull or kAddBusy.
+int joinWithKey(Store& store, proto::CompanionClient& client, const char* name,
+                const uint8_t key[CHANNEL_KEY_LEN]);
 
 // Joins the channel from a meshcore:// share link found anywhere in `text`
 // (e.g. a received DM). Returns the slot index, or -1 when there is no valid

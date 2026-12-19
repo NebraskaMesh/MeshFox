@@ -1590,7 +1590,9 @@ void App::handleNew() {
   menu_items_[0] = strings::menu_join_hashtag;
   menu_items_[1] = strings::menu_create_private;
   menu_items_[2] = strings::menu_join_link;
-  menu_count_ = 3;
+  menu_items_[3] = strings::menu_join_key;
+  menu_items_[4] = strings::menu_join_message;
+  menu_count_ = 5;
   menu_index_ = 0;
   mode_ = Mode::Menu;
 }
@@ -1705,6 +1707,19 @@ void App::pickMenuItem() {
     return;
   }
   if (menu_kind_ == MenuNewChannel) {
+    if (menu_index_ == 4) {  // look for a link or key in received messages
+      joinFromMessage();
+      return;
+    }
+    if (menu_index_ == 3) {  // name first, then the key
+      key_known_ = false;
+      input_kind_ = InKeyName;
+      input_prompt_ = strings::prompt_key_name;
+      input_len_ = 0;
+      input_text_[0] = 0;
+      mode_ = Mode::Input;
+      return;
+    }
     // 0 hashtag, 1 private, 2 link; each opens the Input overlay.
     input_kind_ = (uint8_t)menu_index_;
     input_prompt_ = (menu_index_ == 0) ? strings::prompt_hashtag
@@ -1932,19 +1947,89 @@ void App::confirmInput() {
     startSetting(settings_->set_tx_power && settings_->set_tx_power((int8_t)v));
     return;
   }
+  if (input_kind_ == InKeyName) {
+    if (!isValidChannelName(input_text_)) {
+      setStatus(strings::status_add_bad_name);  // keep the box open to fix it
+      return;
+    }
+    copyTrunc(key_name_, sizeof(key_name_), input_text_);
+    if (!key_known_) {  // now ask for the key
+      input_kind_ = InKey;
+      input_prompt_ = strings::prompt_key;
+      input_len_ = 0;
+      input_text_[0] = 0;
+      return;
+    }
+    const int r = (actions_ && actions_->join_key) ? actions_->join_key(key_name_, key_) : -4;
+    closeOverlay();
+    finishChannelAdd(r, InKeyName);
+    return;
+  }
+  if (input_kind_ == InKey) {
+    if (!fromHex(input_text_, key_, sizeof(key_))) {
+      setStatus(strings::status_add_bad_key);  // keep the box open to fix it
+      return;
+    }
+    const int r = (actions_ && actions_->join_key) ? actions_->join_key(key_name_, key_) : -4;
+    closeOverlay();
+    finishChannelAdd(r, InKey);
+    return;
+  }
   int r = -1;
   if (actions_) {
     if (input_kind_ == 0 && actions_->join_hashtag) r = actions_->join_hashtag(input_text_);
     else if (input_kind_ == 1 && actions_->add_private) r = actions_->add_private(input_text_);
     else if (input_kind_ == 2 && actions_->join_link) r = actions_->join_link(input_text_);
   }
+  const uint8_t kind = input_kind_;
   closeOverlay();
+  finishChannelAdd(r, kind);
+}
+
+// Status after an add/join; r is a slot index, or a code from model/channels.h.
+void App::finishChannelAdd(int r, uint8_t kind) {
   if (r < 0) {
-    setStatus(strings::status_add_failed);
+    // Codes from model/channels.h: -2 duplicate, -3 full, -4 busy, else bad input.
+    setStatus(r == -2   ? strings::status_add_duplicate
+              : r == -3 ? strings::status_add_full
+              : r == -4 ? strings::status_add_busy
+              : kind == InLink ? strings::status_add_bad_link
+                          : strings::status_add_bad_name);
   } else {
     setStatus(strings::status_adding);
     waiting_ = true;
   }
+}
+
+// Newest received message with a share link (joins it) or a 32-hex secret key
+// (asks for a name, then joins). No copy and paste needed.
+void App::joinFromMessage() {
+  static const model::Message* msgs[128];
+  const size_t n = store_.messagesAll(msgs, 128);
+  for (size_t i = 0; i < n; i++) {
+    const model::Message* m = msgs[i];
+    if (m->outgoing) continue;
+    size_t at = 0;
+    if (findShareLink(m->text, &at)) {
+      const int r = (actions_ && actions_->join_link) ? actions_->join_link(m->text) : -4;
+      closeOverlay();
+      finishChannelAdd(r, InLink);
+      return;
+    }
+    if (findSecretKey(m->text, key_)) {
+      key_known_ = true;
+      snprintf(key_prompt_, sizeof(key_prompt_), strings::prompt_key_name_from_fmt,
+               m->sender[0] ? m->sender : "?");
+      input_kind_ = InKeyName;
+      input_prompt_ = key_prompt_;
+      input_len_ = 0;
+      input_text_[0] = 0;
+      mode_ = Mode::Input;
+      return;
+    }
+  }
+  closeOverlay();
+  setStatus(strings::status_no_key_found);
 }
 
 void App::confirmLeave() {

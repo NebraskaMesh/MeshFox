@@ -63,6 +63,8 @@ struct ChannelActions {
   bool (*leave)(uint8_t idx);
   size_t (*share)(uint8_t idx, char* out, size_t cap);
   uint8_t (*op_result)();  // OpResult of the change started since the last poll
+  // Joins a channel from a name and its 16-byte secret key (< 0 as for add_private).
+  int (*join_key)(const char* name, const uint8_t key[16]);
 };
 
 // Settings operations for the editable Setup tab, supplied by the wiring code.
@@ -380,7 +382,7 @@ class App {
   void eraseInputChar();
 
   enum MenuKind : uint8_t { MenuNone = 0, MenuNewChannel, MenuChannelOps, MenuRadioPreset, MenuPathHash, MenuAdvert, MenuNewContact };
-  enum InputKind : uint8_t { InHashtag = 0, InPrivate = 1, InLink = 2, InName, InRadio, InTxPower, InZone, InDateTime, InLogin, InCommand, InContactLink };
+  enum InputKind : uint8_t { InHashtag = 0, InPrivate = 1, InLink = 2, InName, InRadio, InTxPower, InZone, InDateTime, InLogin, InCommand, InContactLink, InKeyName, InKey };
   void buildRepeaterPage();
   void buildContactPage();
   void buildHeardPage();
@@ -531,7 +533,15 @@ class App {
 
   // Overlay state (only meaningful while mode_ != Normal).
   char menu_title_[kTitleMax] = {0};
-  const char* menu_items_[3] = {nullptr, nullptr, nullptr};
+  static constexpr size_t kMenuItemsMax = 5;
+  const char* menu_items_[kMenuItemsMax] = {nullptr};
+  // Join with a secret key: the name typed first, and the key when it came from a message.
+  char key_name_[32] = {0};
+  uint8_t key_[16] = {0};
+  bool key_known_ = false;
+  char key_prompt_[64] = {0};
+  void joinFromMessage();
+  void finishChannelAdd(int r, uint8_t kind);
   size_t menu_count_ = 0;
   size_t menu_index_ = 0;
   uint8_t menu_kind_ = MenuNone;

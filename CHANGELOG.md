@@ -1,10 +1,23 @@
 # Changelog
 
-## Unreleased
+## v0.11.0
 
+- Charging indicator: when the Cardputer is plugged in, a bolt replaces the battery percent and the
+  battery icon fills up in a loop. The hardware cannot report charging, so MeshFox works it out
+  from the battery voltage (a jump when plugged in, a steady rise while charging). With the
+  battery switch off on USB the bar shows "USB".
+- Join a channel with its secret key (name + 32 hex digits), or straight from a received message
+  that contains a link or a key (new-channel menu, `n` on Chats). The menu scrolls.
+- Adding a channel now says why it failed (already have it, no free slot, not a link, bad key).
+- Share links with an older 64-digit secret work, and a link is no longer refused because a
+  different channel has the same name.
+- GPS clock sync no longer fails with "radio did not accept": it sends the current GPS time, and a
+  radio clock that is already right counts as done.
 - Everything now uses the MeshFox name: build environment `meshfox` (`pio run -e meshfox`),
   `MESHFOX_VERSION`, and the settings storage. Settings saved by older versions (stored under the
   old name) are moved over automatically at the first start, so nothing is lost when updating.
+- Screen changes are fast again: the CPU runs at full speed while the screen is on (bright or dim)
+  and drops to 80 MHz only while it is off (v0.10.0 ran at 80 MHz all the time).
 
 ## v0.10.0
 

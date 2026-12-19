@@ -34,8 +34,8 @@ bool keyTaken(const Store& store, const uint8_t key[CHANNEL_KEY_LEN]) {
 int queueNewChannel(Store& store, proto::CompanionClient& client, const char* name,
                     const uint8_t key[CHANNEL_KEY_LEN]) {
   const int idx = store.firstFreeChannel();
-  if (idx < 0) return -1;
-  if (!client.setChannel((uint8_t)idx, name, key)) return -1;
+  if (idx < 0) return kAddFull;
+  if (!client.setChannel((uint8_t)idx, name, key)) return kAddBusy;
   return idx;
 }
 
@@ -43,36 +43,44 @@ int queueNewChannel(Store& store, proto::CompanionClient& client, const char* na
 
 int addPrivateChannel(Store& store, proto::CompanionClient& client, const char* name,
                       RandomFill rng) {
-  if (!isValidChannelName(name)) return -1;
-  if (nameTaken(store, name)) return -1;
+  if (!isValidChannelName(name)) return kAddBad;
+  if (nameTaken(store, name)) return kAddDuplicate;
   uint8_t key[CHANNEL_KEY_LEN];
-  if (!generatePrivateKey(rng, key)) return -1;
+  if (!generatePrivateKey(rng, key)) return kAddBusy;
   return queueNewChannel(store, client, name, key);
 }
 
 int joinHashtag(Store& store, proto::CompanionClient& client, const char* name) {
-  if (!name) return -1;
+  if (!name) return kAddBad;
   // The stored name keeps the '#'; the base must still fit after prepending.
   const char* base = (name[0] == '#') ? name + 1 : name;
-  if (!isValidChannelName(base) || strlen(base) > CHANNEL_NAME_MAX - 1) return -1;
-  if (nameTaken(store, base)) return -1;
+  if (!isValidChannelName(base) || strlen(base) > CHANNEL_NAME_MAX - 1) return kAddBad;
+  if (nameTaken(store, base)) return kAddDuplicate;
   char full[CHANNEL_NAME_MAX + 1];
   full[0] = '#';
   memcpy(&full[1], base, strlen(base) + 1);
   uint8_t key[CHANNEL_KEY_LEN];
   hashtagKey(base, key);
-  if (keyTaken(store, key)) return -1;  // same channel under another name
+  if (keyTaken(store, key)) return kAddDuplicate;  // same channel under another name
   return queueNewChannel(store, client, full, key);
 }
 
+int joinWithKey(Store& store, proto::CompanionClient& client, const char* name,
+                const uint8_t key[CHANNEL_KEY_LEN]) {
+  if (!name || !key || !isValidChannelName(name)) return kAddBad;
+  if (keyTaken(store, key)) return kAddDuplicate;
+  return queueNewChannel(store, client, name, key);
+}
+
 int joinFromLink(Store& store, proto::CompanionClient& client, const char* text) {
-  if (!text) return -1;
+  if (!text) return kAddBad;
   size_t start = 0;
-  if (!findShareLink(text, &start)) return -1;
+  if (!findShareLink(text, &start)) return kAddBad;
   ChannelShare share;
-  if (!parseShareLink(text + start, share)) return -1;
-  if (nameTaken(store, share.name)) return -1;
-  if (keyTaken(store, share.key)) return -1;  // already have this channel
+  if (!parseShareLink(text + start, share)) return kAddBad;
+  // Only the key decides whether it is the same channel: another channel may
+  // share its name (a private "test" next to "#test"), as in the phone app.
+  if (keyTaken(store, share.key)) return kAddDuplicate;
   return queueNewChannel(store, client, share.name, share.key);
 }
 

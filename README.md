@@ -7,7 +7,7 @@ MeshFox is a standalone [MeshCore](https://github.com/meshcore-dev/MeshCore) fir
 itself, so you can chat over the mesh without a phone. The interface is built for the keyboard and
 the small screen: the same keys work everywhere, every screen has a hint bar, and `?` shows help.
 
-> Status: **beta** (v0.10.0). Daily use works; please report bugs in the Issues tab.
+> Status: **beta** (v0.11.0). Daily use works; please report bugs in the Issues tab.
 
 ## Features
 

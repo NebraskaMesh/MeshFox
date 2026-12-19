@@ -40,6 +40,9 @@ Common to both:
 - **First milestone**: list channels and contacts, read and send channel messages.
 
 ## Ideas
+- **"Heard" count on sent messages**: after sending a channel message, show how many times it was
+  heard repeated by the mesh (like the MeshCore phone app's "Heard N repeats"), next to the
+  message in the chat.
 - Canned quick replies for one-key answers.
 - Cursor editing inside the message box.
 - More time-zone regions beyond North America.

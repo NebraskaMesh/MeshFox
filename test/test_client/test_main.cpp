@@ -571,6 +571,33 @@ void test_settings_set_clock_ok_updates_now_unix(void) {
   TEST_ASSERT_EQUAL_UINT32(1797226202u, client.nowUnix());
 }
 
+void test_settings_set_clock_slightly_behind_counts_as_done(void) {
+  // The engine refuses a time earlier than its clock (MyMesh.cpp:1282). A few
+  // seconds behind means the clock is already right: report Ok, not Failed.
+  FakeLink link;
+  CompanionClient client(link, g_store, fakeNow);
+  connectReady(link, client, 0, 0, 0);
+  static const uint8_t err[] = { RESP_CODE_ERR, 6 };
+  TEST_ASSERT_TRUE(client.setClock(1797226200u));  // clock known: 1797226200
+  client.loop();
+  static const uint8_t ok[] = { RESP_CODE_OK };
+  link.push(ok, 1);
+  client.loop();
+  g_now += 10000;  // radio clock now 1797226210
+
+  TEST_ASSERT_TRUE(client.setClock(1797226207u));  // 3 s behind
+  client.loop();
+  link.push(err, 2);
+  client.loop();
+  TEST_ASSERT_EQUAL(CompanionClient::OpStatus::Result::Ok, client.lastOp().result);
+
+  TEST_ASSERT_TRUE(client.setClock(1797226100u));  // 110 s behind: a real failure
+  client.loop();
+  link.push(err, 2);
+  client.loop();
+  TEST_ASSERT_EQUAL(CompanionClient::OpStatus::Result::Failed, client.lastOp().result);
+}
+
 void test_settings_send_advert_frame_bytes(void) {
   // sendAdvert(true) -> CMD_SEND_SELF_ADVERT + 1; OK needs no follow-up.
   FakeLink link;
@@ -1045,6 +1072,7 @@ int main(void) {
   RUN_TEST(test_settings_set_radio_err_no_followup);
   RUN_TEST(test_settings_request_clock_and_now_unix);
   RUN_TEST(test_settings_set_clock_ok_updates_now_unix);
+  RUN_TEST(test_settings_set_clock_slightly_behind_counts_as_done);
   RUN_TEST(test_settings_send_advert_frame_bytes);
   RUN_TEST(test_settings_set_path_hash_mode_ok);
   RUN_TEST(test_settings_set_path_hash_mode_err_keeps_mode);

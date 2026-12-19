@@ -508,6 +508,15 @@ static int fakeJoinHashtag(const char* name) {
   return add_result;
 }
 
+static int join_key_calls = 0;
+static uint8_t last_key_arg[16] = {0};
+static int fakeJoinKey(const char* name, const uint8_t key[16]) {
+  join_key_calls++;
+  copyStr(last_name_arg, sizeof(last_name_arg), name);
+  memcpy(last_key_arg, key, 16);
+  return add_result;
+}
+
 static int fakeJoinLink(const char* text) {
   join_link_calls++;
   copyStr(last_name_arg, sizeof(last_name_arg), text);
@@ -529,13 +538,14 @@ static size_t fakeShare(uint8_t idx, char* out, size_t cap) {
 static uint8_t fakeOpResult() { return op_result_val; }
 
 static const ChannelActions kActions = {fakeAddPrivate, fakeJoinHashtag, fakeJoinLink,
-                                        fakeLeave, fakeShare, fakeOpResult};
+                                        fakeLeave, fakeShare, fakeOpResult, fakeJoinKey};
 
 static void resetActions() {
   add_result = 0;
   add_private_calls = 0;
   join_hashtag_calls = 0;
   join_link_calls = 0;
+  join_key_calls = 0;
   leave_calls = 0;
   leave_idx = 0;
   share_calls = 0;
@@ -576,7 +586,9 @@ void test_join_hashtag_flow(void) {
   app.handleKey(plain('n'));
   TEST_ASSERT_EQUAL_UINT((unsigned)Mode::Menu, (unsigned)app.mode());
   TEST_ASSERT_EQUAL_STRING(strings::menu_new_channel, app.menuTitle());
-  TEST_ASSERT_EQUAL_UINT(3, app.menuCount());
+  TEST_ASSERT_EQUAL_UINT(5, app.menuCount());
+  TEST_ASSERT_EQUAL_STRING(strings::menu_join_key, app.menuItem(3));
+  TEST_ASSERT_EQUAL_STRING(strings::menu_join_message, app.menuItem(4));
   TEST_ASSERT_EQUAL_STRING(strings::menu_join_hashtag, app.menuItem(0));
   TEST_ASSERT_EQUAL_STRING(strings::menu_create_private, app.menuItem(1));
   TEST_ASSERT_EQUAL_STRING(strings::menu_join_link, app.menuItem(2));
@@ -636,6 +648,65 @@ void test_private_and_link_flows(void) {
   TEST_ASSERT_EQUAL_STRING("meshcore://share?c=XYZ", last_name_arg);
 }
 
+static const uint8_t kKey16[16] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,
+                                   0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10};
+
+void test_join_with_secret_key_typed(void) {
+  Store store;
+  fillStore(store);
+  App app(store, fakeSend);
+  resetActions();
+  app.setChannelActions(&kActions);
+  app.handleKey(plain('n'));
+  for (int i = 0; i < 3; i++) app.handleKey(plain('.'));  // Join with a secret key
+  TEST_ASSERT_EQUAL_UINT(3, app.menuIndex());
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_STRING(strings::prompt_key_name, app.inputPrompt());
+  typeText(app, "Ops");
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_STRING(strings::prompt_key, app.inputPrompt());
+  typeText(app, "0123 4567");  // too short: the box stays open
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_STRING(strings::status_add_bad_key, app.status());
+  TEST_ASSERT_EQUAL_UINT((unsigned)Mode::Input, (unsigned)app.mode());
+  for (int i = 0; i < 9; i++) app.handleKey(special(false, true, false, false));
+  typeText(app, "0123456789ABCDEF fedcba9876543210");
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_INT(1, join_key_calls);
+  TEST_ASSERT_EQUAL_STRING("Ops", last_name_arg);
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(kKey16, last_key_arg, 16);
+  TEST_ASSERT_EQUAL_STRING(strings::status_adding, app.status());
+}
+
+void test_join_from_received_message(void) {
+  Store store;
+  fillStore(store);
+  store.addChannelMsg(makeChannelMsg(2, "Dave: ops key 0123456789abcdeffedcba9876543210 see you", 40));
+  App app(store, fakeSend);
+  resetActions();
+  app.setChannelActions(&kActions);
+  app.handleKey(plain('n'));
+  for (int i = 0; i < 4; i++) app.handleKey(plain('.'));  // Join from a received message
+  TEST_ASSERT_EQUAL_UINT(4, app.menuIndex());
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_UINT((unsigned)Mode::Input, (unsigned)app.mode());
+  TEST_ASSERT_EQUAL_STRING("Name the channel (key from Dave):", app.inputPrompt());
+  typeText(app, "Ops");
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_INT(1, join_key_calls);
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(kKey16, last_key_arg, 16);
+
+  // No key or link anywhere: says so.
+  Store plain_store;
+  fillStore(plain_store);
+  App app2(plain_store, fakeSend);
+  app2.setChannelActions(&kActions);
+  app2.handleKey(plain('n'));
+  for (int i = 0; i < 4; i++) app2.handleKey(plain('.'));
+  app2.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_STRING(strings::status_no_key_found, app2.status());
+}
+
 void test_add_rejected_shows_error(void) {
   Store store;
   fillStore(store);
@@ -650,11 +721,39 @@ void test_add_rejected_shows_error(void) {
   app.handleKey(special(true, false, false, false));  // Enter
 
   TEST_ASSERT_EQUAL_INT(1, join_hashtag_calls);
-  TEST_ASSERT_EQUAL_STRING(strings::status_add_failed, app.status());
+  TEST_ASSERT_EQUAL_STRING(strings::status_add_bad_name, app.status());
   TEST_ASSERT_EQUAL_UINT((unsigned)Mode::Normal, (unsigned)app.mode());
   // Not waiting: 'n' opens the menu again instead of saying Busy.
   app.handleKey(plain('n'));
   TEST_ASSERT_EQUAL_UINT((unsigned)Mode::Menu, (unsigned)app.mode());
+}
+
+void test_add_rejected_says_why(void) {
+  Store store;
+  fillStore(store);
+  App app(store, fakeSend);
+  resetActions();
+  app.setChannelActions(&kActions);
+  const int codes[] = {-2, -3, -4};
+  const char* want[] = {strings::status_add_duplicate, strings::status_add_full,
+                        strings::status_add_busy};
+  for (int k = 0; k < 3; k++) {
+    add_result = codes[k];
+    app.handleKey(plain('n'));
+    app.handleKey(special(true, false, false, false));  // Join #hashtag
+    typeText(app, "chan");
+    app.handleKey(special(true, false, false, false));
+    TEST_ASSERT_EQUAL_STRING(want[k], app.status());
+  }
+  // A link that is not a channel link says so.
+  add_result = -1;
+  app.handleKey(plain('n'));
+  app.handleKey(plain('.'));
+  app.handleKey(plain('.'));  // Down to Join from a share link
+  app.handleKey(special(true, false, false, false));
+  typeText(app, "hello");
+  app.handleKey(special(true, false, false, false));
+  TEST_ASSERT_EQUAL_STRING(strings::status_add_bad_link, app.status());
 }
 
 void test_options_share_fills_text(void) {
@@ -2203,6 +2302,9 @@ int main(void) {
   RUN_TEST(test_join_hashtag_flow);
   RUN_TEST(test_private_and_link_flows);
   RUN_TEST(test_add_rejected_shows_error);
+  RUN_TEST(test_add_rejected_says_why);
+  RUN_TEST(test_join_with_secret_key_typed);
+  RUN_TEST(test_join_from_received_message);
   RUN_TEST(test_options_share_fills_text);
   RUN_TEST(test_options_on_direct_chat);
   RUN_TEST(test_leave_needs_confirm);

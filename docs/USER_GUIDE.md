@@ -46,6 +46,9 @@ marked.
   - *Join #hashtag channel*: everyone who joins the same name is in the same channel.
   - *Create private channel*: a channel with a random key; share it with the people you want in it.
   - *Join from a share link*: paste or type a `meshcore://` channel link.
+  - *Join with a secret key*: type the channel name, then its 32-digit key (spaces are fine).
+  - *Join from a received message*: finds the newest received message with a channel link or a
+    key and joins it (for a key it asks you to name the channel). No copying needed.
 - **o** on a channel → *Share channel* (QR code or link) or *Leave channel*.
 - **Mentions**: type `@` and the first letters of a name; the hint bar shows the match and **Tab**
   completes it as `@[Name]`. The picker (Opt) also lists people who wrote in this channel.
@@ -137,6 +140,11 @@ Press `0` on a main tab to visit your fox. It is a small game, like the Flipper 
 
 Time, radio state, unread count, GPS and battery. The battery shows a one-minute average, so it
 does not jump between two values.
+
+When the Cardputer is plugged in, a lightning bolt replaces the percent and the battery fills up in a
+loop. The Cardputer-Adv cannot report charging itself, so MeshFox notices it from the battery
+voltage: a few seconds after plugging in, or up to about 10 minutes if it was already plugged in at
+start. With the battery switch off on USB the bar shows "USB" (it is not charging then).
 
 If MeshFox restarted because of a crash, it says so when it starts. Please report that, ideally
 with the serial log (USB, 115200 baud).

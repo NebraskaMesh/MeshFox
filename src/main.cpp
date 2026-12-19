@@ -19,6 +19,7 @@
 #include <gps/nmea.h>
 #include <gps/cas.h>
 #include <core/power.h>
+#include <core/charge_detect.h>
 #include <input/keymap.h>
 #include <input/key_tracker.h>
 #include <model/channels.h>
@@ -377,9 +378,21 @@ static uint32_t nowMs() { return millis(); }
 // chunks and send it back to sleep whenever it speaks while it should be off,
 // so opening the GPS tab wakes it within a minute.
 static cm::power::Manager g_power;
+static cm::ChargeDetector g_charge;
 static cm::power::Settings g_power_set = cm::power::defaults();
 static uint8_t g_full_bright = 128;  // read from the display at boot
 static uint32_t g_last_key_ms = 0;
+// CPU speed follows the screen: full speed while the screen is on (bright or
+// dim), 80 MHz only while it is off. Running the UI at 80 MHz made screen
+// changes visibly slow. UART/SPI clocks (GPS, LoRa) do not change.
+static constexpr uint32_t kCpuFastMhz = 240;
+static constexpr uint32_t kCpuSlowMhz = 80;
+static void setCpuFast(bool fast) {
+  static int cur = -1;
+  if (cur == (int)fast) return;
+  cur = fast;
+  setCpuFrequencyMhz(fast ? kCpuFastMhz : kCpuSlowMhz);
+}
 static constexpr const char* kGpsStandby = "PCAS12,60";
 static constexpr const char* kGpsOnlyGgaRmc = "PCAS03,1,0,0,0,1,0,0,0,0,0,,,0,0";
 
@@ -515,6 +528,10 @@ static int act_join_link(const char* text) {
   return cm::model::joinFromLink(g_store, client, text);
 }
 
+static int act_join_key(const char* name, const uint8_t key[16]) {
+  return cm::model::joinWithKey(g_store, client, name, key);
+}
+
 static bool act_leave(uint8_t idx) { return client.removeChannel(idx); }
 
 static size_t act_share(uint8_t idx, char* out, size_t cap) {
@@ -546,13 +563,28 @@ static bool send_advert(bool flood) {
 static const cm::proto::DeviceInfo* device_info() { return client.deviceInfo(); }
 
 static const cm::ui::ChannelActions g_channel_actions = {
-    act_add_private, act_join_hashtag, act_join_link, act_leave, act_share, act_op_result};
+    act_add_private, act_join_hashtag, act_join_link, act_leave, act_share, act_op_result,
+    act_join_key};
 
 static const cm::ui::SettingsActions g_settings_actions = {
     set_name, set_radio, set_tx_power, set_path_hash, send_advert, act_op_result, device_info};
 
+// GPS time "now": the last time the GPS sent, plus the seconds since it
+// arrived. The stored fix can be seconds old (the GPS tab refreshes every 2 s)
+// or minutes old while power save has the GPS asleep, and the radio refuses a
+// clock time earlier than its own, so always send the up-to-date value.
+static uint32_t g_gps_time = 0;     // last UTC time the GPS reported
+static uint32_t g_gps_time_ms = 0;  // millis() when it arrived
+static uint32_t gpsTimeNow() {
+  if (g_gps_time < 1704067200u) return 0;
+  return g_gps_time + (millis() - g_gps_time_ms) / 1000;
+}
+
 // GPS tab actions.
-static bool gps_set_clock(uint32_t t) { return client.setClock(t); }
+static bool gps_set_clock(uint32_t) {
+  const uint32_t t = gpsTimeNow();
+  return t != 0 && client.setClock(t);
+}
 static bool gps_set_location(int32_t lat, int32_t lon) { return client.setLocation(lat, lon); }
 static const cm::ui::GpsActions g_gps_actions = {gps_set_clock, gps_set_location};
 
@@ -748,10 +780,10 @@ void setup() {
     app.showStatus(strings::status_restarted_power);
 
   // Power saving: Wi-Fi is never started (WiFi.h is not linked on purpose,
-  // it costs ~400 KB flash), Bluetooth is stopped, and the CPU runs at
-  // 80 MHz - enough for LoRa + this UI.
+  // it costs ~400 KB flash) and Bluetooth is stopped. The CPU speed follows
+  // the screen (setCpuFast): full speed while it is on, 80 MHz while off.
   btStop();
-  setCpuFrequencyMhz(80);
+  setCpuFast(true);
   Serial.printf("[boot] cpu %d MHz\n", getCpuFrequencyMhz());
 }
 
@@ -796,6 +828,7 @@ static void poll_keys() {
     // The first key on a dark screen only switches it back on.
     const bool was_off = g_power.brightness() == cm::power::ScreenOff;
     g_last_key_ms = millis();
+    setCpuFast(true);  // handle this key at full speed (the screen comes on next)
     if (was_off) continue;
     app.handleKey(key);  // ESC is not reported by the driver; ` is Back
   }
@@ -887,6 +920,10 @@ void loop() {
   if (g_gps.sentences() != last_sentence_count) {
     last_sentence_count = g_gps.sentences();
     last_sentence_ms = millis();
+    if (g_gps.fix().unix_time != g_gps_time) {  // a new second from the GPS
+      g_gps_time = g_gps.fix().unix_time;
+      g_gps_time_ms = millis();
+    }
   }
   const bool gps_fix_ok = gps_on && g_gps.fix().valid && g_gps.fix().unix_time > 1704067200u &&
                           (millis() - last_sentence_ms) < 3000;
@@ -910,15 +947,15 @@ void loop() {
     }
     // Auto clock from GPS: when the device clock is unknown or off by more
     // than 2 s, set it from the GPS time; retried at most every 10 minutes.
+    const uint32_t gps_now = gpsTimeNow();
     if (g_time.source == cm::tz::ClockGps && mesh_running && client.isReady() && !app.waiting() &&
-        g_gps_fix.unix_time > 1704067200u) {
+        gps_now != 0) {
       uint32_t dev = client.nowUnix();
-      uint32_t diff = dev > g_gps_fix.unix_time ? dev - g_gps_fix.unix_time
-                                                : g_gps_fix.unix_time - dev;
+      uint32_t diff = dev > gps_now ? dev - gps_now : gps_now - dev;
       static uint32_t last_try = 0;
       static bool tried = false;
       if ((dev == 0 || diff > 2) && (!tried || (int32_t)(millis() - last_try) >= 600000)) {
-        client.setClock(g_gps_fix.unix_time);
+        client.setClock(gps_now);
         last_try = millis();
         tried = true;
       }
@@ -976,6 +1013,7 @@ void loop() {
   if (level != applied_level) {
     if (applied_level == cm::power::ScreenOff) force_draw = true;  // the canvas is stale
     applied_level = level;
+    setCpuFast(level != cm::power::ScreenOff);
     uint8_t dim = g_full_bright / 4;
     if (dim < 8) dim = 8;
     M5Cardputer.Display.setBrightness(level == cm::power::ScreenFull ? g_full_bright
@@ -999,6 +1037,25 @@ void loop() {
     next_op_poll = now + 250;
     app.refresh();
   }
+  // Plugged in or not, from the battery voltage (once a second, even with the
+  // screen off so plugging in is noticed right away).
+  static uint32_t next_batt = 0;
+  if ((int32_t)(now - next_batt) >= 0) {
+    next_batt = now + cm::ChargeDetector::kSampleMs;
+    const int mv = board.getBattMilliVolts();
+    if (g_charge.feed(mv, now)) {
+      force_draw = true;
+      Serial.printf("[batt] %d mV: %s\n", mv,
+                    g_charge.state() == cm::ChargeDetector::Charging       ? "charging"
+                    : g_charge.state() == cm::ChargeDetector::UsbNoBattery ? "USB, battery off"
+                                                                           : "on battery");
+    }
+    static uint32_t next_log = 0;
+    if ((int32_t)(now - next_log) >= 0) {  // voltage in the log, to tune the thresholds
+      next_log = now + 30000;
+      Serial.printf("[batt] %d mV\n", mv);
+    }
+  }
   if (level == cm::power::ScreenOff) {
     // Nothing to draw. With no pending op, yield 5 ms so the idle task can
     // run; the mesh loop above still runs every iteration, so radio packets
@@ -1008,9 +1065,12 @@ void loop() {
   }
   bool need = app.dirty() || force_draw;
   force_draw = false;
-  if ((int32_t)(now - next_blink) >= 0 && (level == cm::power::ScreenFull || app.animating())) {
+  const bool charging_anim = g_charge.state() == cm::ChargeDetector::Charging;
+  if ((int32_t)(now - next_blink) >= 0 &&
+      (level == cm::power::ScreenFull || app.animating() || charging_anim)) {
     need = true;
-    next_blink = now + (app.animating() ? 250 : 500);  // the fox moves at 4 frames/s
+    // the fox moves at 4 frames/s; the charging battery fills in 400 ms steps
+    next_blink = now + (app.animating() ? 250 : charging_anim ? 400 : 500);
   }
   if (need && (int32_t)(now - last_draw) >= 50) {
     last_draw = now;
@@ -1025,6 +1085,7 @@ void loop() {
     s.utc_offset_s = cm::tz::localOffsetSec(g_time, s.now_unix);
     s.hour24 = g_time.hour24;
     s.now_ms = now;
+    s.charge = (uint8_t)g_charge.state();
     cm::ui::renderApp(canvas, app, s, g_display);
     canvas.pushSprite(0, 0);
     app.clearDirty();

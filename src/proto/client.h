@@ -117,6 +117,8 @@ class CompanionClient {
   // A remote command (CLI) to the session's repeater; the reply is logged.
   bool repeaterCommand(const uint8_t pub32[32], const char* command);
   static constexpr uint32_t kRemoteMinWaitMs = 12000;  // at least this long for a reply
+  // A clock time this many seconds behind the radio's counts as "already set".
+  static constexpr uint32_t kClockSlackSecs = 5;
 
   // Device time from the last CMD_GET_DEVICE_TIME reply, and the same time with
   // elapsed seconds added. nowUnix() returns 0 until a reply has arrived.
@@ -276,4 +278,4 @@ class CompanionClient {
 };
 
 }  // namespace proto
-}  // namespace cm
+}  // namespace cm
